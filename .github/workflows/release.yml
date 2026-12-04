@@ -1,0 +1,41 @@
+# "v" ile başlayan bir etiket gönderildiğinde (ör. v1.0.0) oyunu derler
+# ve tek dosyalık ZindanAvcilari.exe'yi GitHub Releases'a yükler.
+name: Sürüm Yayınla
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Derle (tek dosya, .NET kurulumu gerektirmez)
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { $version = "1.0.0" }
+          dotnet publish ZindanAvcilari/ZindanAvcilari.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
+
+      - name: GitHub Releases'a yükle
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: publish/ZindanAvcilari.exe
+          body: |
+            ## İndir ve Oyna
+            1. Aşağıdan **ZindanAvcilari.exe** dosyasını indirin (kurulum gerekmez).
+            2. Çalıştırın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır** deyin.
+            3. Bir kişi **Oda Kur** der ve oda kodunu arkadaşlarına gönderir; diğerleri **Odaya Katıl** ile kodu girer.

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>ZindanAvcilari</RootNamespace>
+    <AssemblyName>ZindanAvcilari</AssemblyName>
+    <Product>Zindan Avcıları</Product>
+    <Version>1.0.0</Version>
+    <Description>Online oynanabilen zindan temalı kart oyunu</Description>
+  </PropertyGroup>
+
+</Project>

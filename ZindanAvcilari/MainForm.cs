@@ -10,7 +10,7 @@ namespace ZindanAvcilari
         Client   // online, katılan: hamleleri kurucuya gönderir, durumu ondan alır
     }
 
-    public class MainForm : Form
+    public class MainForm : ThemedForm
     {
         private Game game;
         private Mode mode;
@@ -31,15 +31,13 @@ namespace ZindanAvcilari
         // Arayüz elemanları
         private FlowLayoutPanel flowPlayers, flowMonsters, flowHand, flowFront;
         private Label lblInfo, lblPower, lblDeck, lblDice, lblFront, lblStats, lblHandTitle, lblNet;
-        private Button btnKick, btnTrouble, btnLoot, btnEnd, btnPlay, btnSell, btnDonate, btnAbility, btnHelp, btnResolve;
+        private DungeonButton btnKick, btnTrouble, btnLoot, btnEnd, btnPlay, btnSell, btnDonate, btnAbility, btnHelp, btnResolve;
         private ComboBox cmbViewer;
         private RichTextBox rtbLog;
         private DiceControl dice;
         private ToolStripMenuItem miPause, miTakeover, miCode;
         private readonly System.Windows.Forms.Timer aiTimer = new() { Interval = 900 };
 
-        private static readonly Color Felt = Color.FromArgb(30, 58, 42);
-        private static readonly Color Panel1 = Color.FromArgb(24, 40, 30);
 
         public MainForm(List<(string name, bool ai)> autoStart = null)
         {
@@ -48,8 +46,7 @@ namespace ZindanAvcilari
             Size = new Size(1460, 940);
             MinimumSize = new Size(1200, 800);
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Felt;
-            Font = new Font("Segoe UI", 9f);
+            Font = Theme.Body(9f);
             DoubleBuffered = true;
             BuildUi();
             aiTimer.Tick += AiTick;
@@ -63,29 +60,22 @@ namespace ZindanAvcilari
 
         // =================================================================== ARAYÜZ KURULUMU
 
-        private Button MakeButton(string text, Color color, EventHandler click)
+        private DungeonButton MakeButton(string text, Color accent, EventHandler click)
         {
-            var b = new Button
-            {
-                Text = text, Width = 190, Height = 31, FlatStyle = FlatStyle.Flat, BackColor = color,
-                ForeColor = Color.White, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Margin = new Padding(3, 3, 3, 3),
-                Cursor = Cursors.Hand
-            };
-            b.FlatAppearance.BorderColor = Color.FromArgb(255, 220, 150);
+            var b = new DungeonButton(text, accent) { Width = 190, Height = 31, Margin = new Padding(3, 3, 3, 3) };
             b.Click += click;
             return b;
         }
 
-        private static Label Header(string text) => new()
+        private static OrnateHeader Header(string text) => new()
         {
-            Text = text, AutoSize = false, Width = 190, Height = 22, ForeColor = Color.Gold,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold), TextAlign = ContentAlignment.BottomLeft, Margin = new Padding(3, 2, 3, 0)
+            Text = text, Width = 190, Height = 24, Font = Theme.Serif(9.5f), Margin = new Padding(3, 3, 3, 0)
         };
 
         private void BuildUi()
         {
             // --- Menü
-            var menu = new MenuStrip();
+            var menu = new MenuStrip { Renderer = new DungeonMenuRenderer(), ForeColor = Theme.Text, Font = Theme.Body(9f) };
             var mGame = new ToolStripMenuItem("Oyun");
             mGame.DropDownItems.Add("Yeni Oyun / Oda", null, (s, e) => { if (ConfirmLeave()) { LeaveSession(); ShowStart(); } });
             miCode = new ToolStripMenuItem("Oda kodunu kopyala", null, (s, e) => { if (session != null) { Clipboard.SetText(session.Code); Warn($"Oda kodu kopyalandı: {session.Code}"); } });
@@ -106,36 +96,36 @@ namespace ZindanAvcilari
             menu.Items.Add(mGame);
             menu.Items.Add(mSet);
             menu.Items.Add(new ToolStripMenuItem("Kurallar", null, (s, e) => Dialogs.ShowRules(this)));
-            lblNet = new Label { AutoSize = true, ForeColor = Color.FromArgb(21, 101, 192), Font = new Font("Segoe UI", 9f, FontStyle.Bold), BackColor = Color.Transparent };
+            lblNet = new Label { AutoSize = true, ForeColor = Theme.GoldBright, Font = Theme.Serif(9.5f), BackColor = Color.Transparent };
             menu.Items.Add(new ToolStripControlHost(lblNet) { Alignment = ToolStripItemAlignment.Right });
 
-            // --- Ana tablo
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Felt };
+            // --- Ana tablo (taş duvar zemin)
+            var root = new StoneTable(Surface.Wall) { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 384));
 
-            flowPlayers = new FlowLayoutPanel { Dock = DockStyle.Fill, BackColor = Panel1, Padding = new Padding(6), WrapContents = false, AutoScroll = true };
+            flowPlayers = new StoneFlowPanel(Surface.Panel) { Dock = DockStyle.Fill, Padding = new Padding(6), WrapContents = false, AutoScroll = true, Margin = new Padding(4, 4, 4, 2) };
             root.Controls.Add(flowPlayers, 0, 0);
 
             // --- Orta bölüm: sol butonlar | savaş alanı | günlük
-            var mid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0) };
+            var mid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = new Padding(0), BackColor = Color.Transparent };
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 380));
 
-            var left = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(6, 2, 0, 0) };
-            btnKick = MakeButton("🚪 Kapıyı Tekmele", Color.FromArgb(150, 60, 30), (s, e) => Act(new Intent { A = "kick" }));
-            btnTrouble = MakeButton("👹 Bela Ara", Color.FromArgb(150, 30, 30), (s, e) => LookForTrouble());
-            btnLoot = MakeButton("💰 Odayı Yağmala", Color.FromArgb(120, 90, 20), (s, e) => Act(new Intent { A = "loot" }));
-            btnEnd = MakeButton("⏭ Turu Bitir", Color.FromArgb(40, 90, 140), (s, e) => Act(new Intent { A = "end" }));
-            btnPlay = MakeButton("▶ Seçili Kartı Oyna", Color.FromArgb(46, 125, 50), (s, e) => PlaySelected());
-            btnSell = MakeButton("🪙 Seçilenleri Sat", Color.FromArgb(160, 115, 10), (s, e) => SellSelected());
-            btnDonate = MakeButton("🎁 Seçilenleri Bağışla", Color.FromArgb(106, 27, 154), (s, e) => DonateSelected());
-            btnAbility = MakeButton("✨ Yetenek Kullan", Color.FromArgb(0, 110, 120), (s, e) => UseAbility());
+            var left = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(6, 0, 0, 0), BackColor = Color.Transparent };
+            btnKick = MakeButton("🚪 Kapıyı Tekmele", Theme.AccentDoor, (s, e) => Act(new Intent { A = "kick" }));
+            btnTrouble = MakeButton("👹 Bela Ara", Theme.AccentDanger, (s, e) => LookForTrouble());
+            btnLoot = MakeButton("💰 Odayı Yağmala", Theme.AccentGold, (s, e) => Act(new Intent { A = "loot" }));
+            btnEnd = MakeButton("⏭ Turu Bitir", Theme.AccentTurn, (s, e) => Act(new Intent { A = "end" }));
+            btnPlay = MakeButton("▶ Seçili Kartı Oyna", Theme.AccentPlay, (s, e) => PlaySelected());
+            btnSell = MakeButton("🪙 Seçilenleri Sat", Theme.AccentGold, (s, e) => SellSelected());
+            btnDonate = MakeButton("🎁 Seçilenleri Bağışla", Theme.AccentDonate, (s, e) => DonateSelected());
+            btnAbility = MakeButton("✨ Yetenek Kullan", Theme.AccentMagic, (s, e) => UseAbility());
             dice = new DiceControl { Margin = new Padding(20, 0, 3, 0) };
-            lblDice = new Label { AutoSize = false, Width = 150, Height = 60, ForeColor = Color.Wheat, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            lblDeck = new Label { AutoSize = false, Width = 140, Height = 60, ForeColor = Color.LightGray, TextAlign = ContentAlignment.MiddleLeft };
+            lblDice = new Label { AutoSize = false, Width = 150, Height = 60, ForeColor = Theme.Text, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Serif(9.5f) };
+            lblDeck = new Label { AutoSize = false, Width = 140, Height = 60, ForeColor = Theme.TextDim, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Body(9f) };
             left.Controls.AddRange(new Control[]
             {
                 Header("SIRA HAMLELERİ"), btnKick, btnTrouble, btnLoot, btnEnd,
@@ -143,13 +133,13 @@ namespace ZindanAvcilari
             });
             mid.Controls.Add(left, 0, 0);
 
-            var center = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6) };
-            lblInfo = new Label { Dock = DockStyle.Top, Height = 44, ForeColor = Color.White, Font = new Font("Segoe UI", 12f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
-            lblPower = new Label { Dock = DockStyle.Top, Height = 34, ForeColor = Color.Gold, Font = new Font("Segoe UI", 13f, FontStyle.Bold), TextAlign = ContentAlignment.MiddleLeft };
-            flowMonsters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(38, 70, 50) };
-            var combatButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 68, Padding = new Padding(0, 2, 0, 0), WrapContents = false };
-            btnHelp = MakeButton("🤝 Yardım İste", Color.FromArgb(40, 110, 160), (s, e) => AskHelp());
-            btnResolve = MakeButton("⚔ Savaşı Bitir", Color.FromArgb(170, 30, 30), (s, e) => ResolveCombat());
+            var center = new Panel { Dock = DockStyle.Fill, Padding = new Padding(6), BackColor = Color.Transparent };
+            lblInfo = new Label { Dock = DockStyle.Top, Height = 44, ForeColor = Theme.Text, BackColor = Color.Transparent, Font = Theme.Serif(13f), TextAlign = ContentAlignment.MiddleLeft };
+            lblPower = new Label { Dock = DockStyle.Top, Height = 34, ForeColor = Theme.Gold, BackColor = Color.Transparent, Font = Theme.Serif(13.5f), TextAlign = ContentAlignment.MiddleLeft };
+            flowMonsters = new StoneFlowPanel(Surface.Floor) { Dock = DockStyle.Fill, AutoScroll = true };
+            var combatButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 68, Padding = new Padding(0, 2, 0, 0), WrapContents = false, BackColor = Color.Transparent };
+            btnHelp = MakeButton("🤝 Yardım İste", Theme.AccentTurn, (s, e) => AskHelp());
+            btnResolve = MakeButton("⚔ Savaşı Bitir", Theme.AccentDanger, (s, e) => ResolveCombat());
             btnHelp.Margin = btnResolve.Margin = new Padding(3, 16, 3, 3);
             combatButtons.Controls.AddRange(new Control[] { btnHelp, btnResolve, dice, lblDice, lblDeck });
             center.Controls.Add(flowMonsters);
@@ -158,27 +148,29 @@ namespace ZindanAvcilari
             center.Controls.Add(lblInfo);
             mid.Controls.Add(center, 1, 0);
 
-            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4) };
+            var right = new Panel { Dock = DockStyle.Fill, Padding = new Padding(4), BackColor = Color.Transparent };
             rtbLog = new RichTextBox
             {
-                Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.FromArgb(250, 244, 228), BorderStyle = BorderStyle.None,
-                Font = new Font("Segoe UI", 9f)
+                Dock = DockStyle.Fill, ReadOnly = true, BackColor = Theme.ParchmentLight, ForeColor = Theme.Ink, BorderStyle = BorderStyle.None,
+                Font = Theme.Body(9f)
             };
-            right.Controls.Add(rtbLog);
-            right.Controls.Add(new Label { Text = "📜 Oyun Günlüğü", Dock = DockStyle.Top, Height = 22, ForeColor = Color.Gold, Font = new Font("Segoe UI", 10f, FontStyle.Bold) });
+            var logFrame = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2), BackColor = Theme.GoldDark };
+            logFrame.Controls.Add(rtbLog);
+            right.Controls.Add(logFrame);
+            right.Controls.Add(new OrnateHeader { Text = "📜 Oyun Günlüğü", Dock = DockStyle.Top, Height = 28 });
             mid.Controls.Add(right, 2, 0);
             root.Controls.Add(mid, 0, 1);
 
             // --- Alt bölüm: el | önündeki kartlar
-            var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Panel1 };
+            var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.Transparent, Margin = new Padding(0) };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 57));
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 43));
 
-            var handPanel = new Panel { Dock = DockStyle.Fill };
-            var handTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 32, Padding = new Padding(4, 4, 0, 0) };
-            lblHandTitle = new Label { Text = "🂠 Kartları gösterilen oyuncu:", AutoSize = true, ForeColor = Color.Gold, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Margin = new Padding(0, 4, 4, 0) };
+            var handPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = new Padding(4, 0, 2, 4) };
+            var handTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(4, 2, 0, 0), BackColor = Color.Transparent, WrapContents = false };
+            lblHandTitle = new OrnateHeader { Text = "🂠 Kartları gösterilen oyuncu:", AutoSize = true, MinimumSize = new Size(10, 28), Padding = new Padding(0, 0, 8, 0), Margin = new Padding(0, 0, 4, 0) };
             handTop.Controls.Add(lblHandTitle);
-            cmbViewer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
+            cmbViewer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170, Margin = new Padding(3, 3, 3, 0) };
             cmbViewer.SelectedIndexChanged += (s, e) =>
             {
                 if (syncingCombo || game == null || cmbViewer.SelectedItem is not Player p) return;
@@ -188,16 +180,16 @@ namespace ZindanAvcilari
                 RefreshAll();
             };
             handTop.Controls.Add(cmbViewer);
-            handTop.Controls.Add(new Label { Text = "(tek tık: seç · çift tık: oyna)", AutoSize = true, ForeColor = Color.LightGray, Margin = new Padding(8, 6, 0, 0) });
-            flowHand = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(28, 50, 36) };
+            handTop.Controls.Add(new Label { Text = "(tek tık: seç · çift tık: oyna)", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8, 7, 0, 0) });
+            flowHand = new StoneFlowPanel(Surface.Panel) { Dock = DockStyle.Fill, AutoScroll = true };
             handPanel.Controls.Add(flowHand);
             handPanel.Controls.Add(handTop);
             bottom.Controls.Add(handPanel, 0, 0);
 
-            var frontPanel = new Panel { Dock = DockStyle.Fill };
-            lblFront = new Label { Dock = DockStyle.Top, Height = 22, ForeColor = Color.Gold, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Padding = new Padding(4, 4, 0, 0) };
-            lblStats = new Label { Dock = DockStyle.Top, Height = 20, ForeColor = Color.Wheat, Padding = new Padding(4, 2, 0, 0) };
-            flowFront = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.FromArgb(36, 56, 44) };
+            var frontPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = new Padding(2, 0, 4, 4) };
+            lblFront = new OrnateHeader { Dock = DockStyle.Top, Height = 28, Padding = new Padding(4, 0, 0, 0) };
+            lblStats = new Label { Dock = DockStyle.Top, Height = 20, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Padding = new Padding(4, 2, 0, 0), Font = Theme.Body(9f) };
+            flowFront = new StoneFlowPanel(Surface.Panel) { Dock = DockStyle.Fill, AutoScroll = true };
             frontPanel.Controls.Add(flowFront);
             frontPanel.Controls.Add(lblStats);
             frontPanel.Controls.Add(lblFront);
@@ -522,12 +514,12 @@ namespace ZindanAvcilari
         private void AppendLog(string s)
         {
             rtbLog.SelectionStart = rtbLog.TextLength;
-            rtbLog.SelectionColor = s.StartsWith("────") ? Color.FromArgb(21, 101, 192)
-                : s.StartsWith("⚔") ? Color.FromArgb(178, 34, 34)
-                : s.StartsWith("★") || s.StartsWith("🏆") ? Color.FromArgb(46, 125, 50)
-                : s.StartsWith("☠") || s.StartsWith("✖") || s.StartsWith("Kötü") ? Color.FromArgb(140, 20, 20)
-                : Color.FromArgb(50, 40, 30);
-            rtbLog.SelectionFont = s.StartsWith("────") || s.StartsWith("🏆") ? new Font(rtbLog.Font, FontStyle.Bold) : rtbLog.Font;
+            rtbLog.SelectionColor = s.StartsWith("────") ? Theme.LogTurn
+                : s.StartsWith("⚔") ? Theme.LogCombat
+                : s.StartsWith("★") || s.StartsWith("🏆") ? Theme.LogWin
+                : s.StartsWith("☠") || s.StartsWith("✖") || s.StartsWith("Kötü") ? Theme.LogDeath
+                : Theme.Ink;
+            rtbLog.SelectionFont = s.StartsWith("────") || s.StartsWith("🏆") ? Theme.Body(9f, FontStyle.Bold) : Theme.Body(9f);
             rtbLog.AppendText(s + Environment.NewLine);
             rtbLog.ScrollToCaret();
         }
@@ -777,7 +769,7 @@ namespace ZindanAvcilari
                                + (c.WaitingHumans ? (wait > 0 ? $"   — müdahale için {wait} sn" : "   — müdahale bekleniyor") : "");
                 lblPower.Text = $"Oyuncu Gücü: {pp}    vs    Canavar Gücü: {mp}    →  {(win ? "KAZANIYOR" : "KAYBEDİYOR")}"
                                 + (c.AutoEscape ? "  (otomatik kaçış)" : "");
-                lblPower.ForeColor = win ? Color.LightGreen : Color.FromArgb(255, 130, 130);
+                lblPower.ForeColor = win ? Theme.Win : Theme.Lose;
                 for (int i = 0; i < c.Monsters.Count; i++)
                 {
                     var m = c.Monsters[i];
@@ -788,8 +780,8 @@ namespace ZindanAvcilari
                     foreach (var en in m.Enhancers) flowMonsters.Controls.Add(new CardControl(en, 0.8f));
                     flowMonsters.Controls.Add(new Label
                     {
-                        Text = $"= {game.MonsterPower(m)}\nhazine {m.TreasureCount}", AutoSize = true, ForeColor = Color.White,
-                        Font = new Font("Segoe UI", 12f, FontStyle.Bold), Margin = new Padding(4, 70, 18, 0)
+                        Text = $"= {game.MonsterPower(m)}\nhazine {m.TreasureCount}", AutoSize = true, ForeColor = Theme.GoldBright, BackColor = Color.Transparent,
+                        Font = Theme.Serif(12.5f), Margin = new Padding(4, 70, 18, 0)
                     });
                 }
                 foreach (var u in c.UsedCards) flowMonsters.Controls.Add(new CardControl(u, 0.8f));
@@ -808,7 +800,7 @@ namespace ZindanAvcilari
                 };
                 if (game.LastDrawn != null)
                 {
-                    flowMonsters.Controls.Add(new Label { Text = "Son açılan kart:", AutoSize = true, ForeColor = Color.LightGray, Margin = new Padding(6, 8, 6, 0) });
+                    flowMonsters.Controls.Add(new Label { Text = "Son açılan kart:", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Font = Theme.Serif(10f, FontStyle.Italic), Margin = new Padding(6, 8, 6, 0) });
                     flowMonsters.Controls.Add(new CardControl(game.LastDrawn, 1.1f));
                 }
             }
@@ -836,7 +828,7 @@ namespace ZindanAvcilari
             var v = Viewer;
             if (v == null)
             {
-                flowHand.Controls.Add(new Label { Text = "Bu oyunda insan oyuncu yok — bilgisayarları izliyorsun.", AutoSize = true, ForeColor = Color.White });
+                flowHand.Controls.Add(new Label { Text = "Bu oyunda insan oyuncu yok — bilgisayarları izliyorsun.", AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Margin = new Padding(8) });
             }
             else
             {
@@ -847,7 +839,7 @@ namespace ZindanAvcilari
                     flowHand.Controls.Add(cc);
                 }
                 if (v.Hand.Count == 0)
-                    flowHand.Controls.Add(new Label { Text = "Elinde kart yok.", AutoSize = true, ForeColor = Color.LightGray, Margin = new Padding(8) });
+                    flowHand.Controls.Add(new Label { Text = "Elinde kart yok.", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
             }
             flowHand.ResumeLayout();
         }
@@ -877,7 +869,7 @@ namespace ZindanAvcilari
                 flowFront.Controls.Add(cc);
             }
             if (flowFront.Controls.Count == 0)
-                flowFront.Controls.Add(new Label { Text = "Önünde kart yok (İnsan, sınıfsız, eşyasız).", AutoSize = true, ForeColor = Color.LightGray, Margin = new Padding(8) });
+                flowFront.Controls.Add(new Label { Text = "Önünde kart yok (İnsan, sınıfsız, eşyasız).", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
             flowFront.ResumeLayout();
         }
 
@@ -903,7 +895,7 @@ namespace ZindanAvcilari
             btnResolve.Enabled = canAct && c != null && game.PendingHelp == null &&
                                  ((!c.Fighter.IsAI && c.Fighter == v) || (c.Fighter.IsAI && c.WaitingHumans));
             btnHelp.Visible = btnResolve.Visible = c != null;
-            btnEnd.BackColor = btnEnd.Enabled && game.Current.Hand.Count > game.Current.HandLimit ? Color.FromArgb(120, 60, 60) : Color.FromArgb(40, 90, 140);
+            btnEnd.Accent = btnEnd.Enabled && game.Current.Hand.Count > game.Current.HandLimit ? Theme.Blood : Theme.AccentTurn;
         }
     }
 }

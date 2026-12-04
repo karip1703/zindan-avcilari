@@ -1,35 +1,8 @@
 using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 
 namespace ZindanAvcilari
 {
-    internal static class Gfx
-    {
-        public static GraphicsPath RoundRect(Rectangle r, int rad)
-        {
-            var p = new GraphicsPath();
-            int d = rad * 2;
-            p.AddArc(r.X, r.Y, d, d, 180, 90);
-            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            p.CloseFigure();
-            return p;
-        }
-
-        public static GraphicsPath RoundTop(Rectangle r, int rad)
-        {
-            var p = new GraphicsPath();
-            int d = rad * 2;
-            p.AddArc(r.X, r.Y, d, d, 180, 90);
-            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            p.AddLine(r.Right, r.Bottom, r.X, r.Bottom);
-            p.CloseFigure();
-            return p;
-        }
-    }
-
-    /// <summary>Bir oyun kartını çizen özel kontrol.</summary>
+    /// <summary>Bir oyun kartını yıpranmış parşömen olarak çizen özel kontrol.</summary>
     public class CardControl : Control
     {
         public Card Card { get; }
@@ -37,12 +10,8 @@ namespace ZindanAvcilari
         public bool Selected { get => selected; set { selected = value; Invalidate(); } }
         public bool Dimmed { get; set; }      // taşınıyor ama kuşanılmamış
 
+        private const int Inset = 4;          // seçili kartın parıltısı için boşluk
         private static readonly ToolTip Tip = new() { AutoPopDelay = 15000, InitialDelay = 300 };
-        private static readonly Font FHeader = new("Segoe UI", 7f, FontStyle.Bold);
-        private static readonly Font FName = new("Segoe UI", 8.5f, FontStyle.Bold);
-        private static readonly Font FBig = new("Segoe UI", 13f, FontStyle.Bold);
-        private static readonly Font FDesc = new("Segoe UI", 7f);
-        private static readonly Font FFoot = new("Segoe UI", 7.5f, FontStyle.Bold);
 
         public CardControl(Card c, float scale = 1f)
         {
@@ -57,19 +26,10 @@ namespace ZindanAvcilari
             Tip.SetToolTip(this, $"{c.Name}  [{Names.KindName(c.Kind)}]\n\n{c.Describe()}");
         }
 
-        public static Color KindColor(CardKind k) => k switch
-        {
-            CardKind.Monster => Color.FromArgb(178, 34, 34),
-            CardKind.Curse => Color.FromArgb(106, 27, 154),
-            CardKind.Race => Color.FromArgb(46, 125, 50),
-            CardKind.Class => Color.FromArgb(21, 101, 192),
-            CardKind.Enhancer => Color.FromArgb(230, 81, 0),
-            CardKind.WanderingMonster => Color.FromArgb(121, 85, 72),
-            CardKind.Item => Color.FromArgb(160, 115, 10),
-            CardKind.OneShot => Color.FromArgb(0, 131, 143),
-            CardKind.LevelUp => Color.FromArgb(200, 150, 0),
-            _ => Color.Gray
-        };
+        /// <summary>Kart türünün rengi (Theme'den).</summary>
+        public static Color KindColor(CardKind k) => Theme.KindColor(k);
+
+        private bool IsTreasure => Card.Deck == DeckType.Treasure;
 
         private string HeaderText() => Card.Kind switch
         {
@@ -103,73 +63,141 @@ namespace ZindanAvcilari
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
-            var r = new Rectangle(2, 2, Width - 5, Height - 5);
-            var kc = KindColor(Card.Kind);
+            Theme.HighQuality(g);
+            var r = new Rectangle(Inset, Inset, Width - Inset * 2 - 1, Height - Inset * 2 - 1);
+            var kc = Theme.KindColor(Card.Kind);
+            using var path = Theme.RoundRect(r, 8);
 
-            using var path = Gfx.RoundRect(r, 9);
-            using (var shadow = Gfx.RoundRect(new Rectangle(r.X + 2, r.Y + 2, r.Width, r.Height), 9))
-            using (var sb = new SolidBrush(Color.FromArgb(70, 0, 0, 0)))
+            // seçili: dışa doğru amber parıltı
+            if (selected) Theme.Glow(g, path, Theme.Torch, Inset, 170);
+
+            // gölge
+            using (var shadow = Theme.RoundRect(new RectangleF(r.X + 2, r.Y + 2, r.Width, r.Height), 8))
+            using (var sb = new SolidBrush(Theme.Alpha(Theme.Shadow, 110)))
                 g.FillPath(sb, shadow);
-            using (var bg = new LinearGradientBrush(r, Color.FromArgb(255, 251, 238), Color.FromArgb(236, 220, 186), 90f))
-                g.FillPath(bg, path);
 
-            var hr = new Rectangle(r.X, r.Y, r.Width, 20);
-            using (var hp = Gfx.RoundTop(hr, 9))
-            using (var hb = new SolidBrush(kc))
-                g.FillPath(hb, hp);
-            TextRenderer.DrawText(g, HeaderText(), FHeader, hr, Color.White,
+            // parşömen yüzü (önbellekten)
+            g.SetClip(path);
+            g.DrawImageUnscaled(Theme.Parchment(r.Width + 1, r.Height + 1, Card.Id), r.X, r.Y);
+
+            // başlık kurdelesi
+            var hr = new Rectangle(r.X, r.Y + 3, r.Width, 18);
+            using (var hb = new LinearGradientBrush(hr, Theme.Lighten(kc, 0.12f), Theme.Darken(kc, 0.4f), 90f)) g.FillRectangle(hb, hr);
+            using (var line = new Pen(Theme.Alpha(Theme.GoldBright, 150), 1f))
+            {
+                g.DrawLine(line, hr.Left, hr.Top, hr.Right, hr.Top);
+                g.DrawLine(line, hr.Left, hr.Bottom, hr.Right, hr.Bottom);
+            }
+            // kurdele uçlarındaki çentikler
+            using (var notch = new SolidBrush(Theme.ParchmentDark))
+            {
+                int m = hr.Height / 2;
+                g.FillPolygon(notch, new[] { new Point(hr.Left - 1, hr.Top), new Point(hr.Left + 6, hr.Top + m), new Point(hr.Left - 1, hr.Bottom + 1) });
+                g.FillPolygon(notch, new[] { new Point(hr.Right + 1, hr.Top), new Point(hr.Right - 6, hr.Top + m), new Point(hr.Right + 1, hr.Bottom + 1) });
+            }
+            TextRenderer.DrawText(g, HeaderText(), Theme.Body(7f, FontStyle.Bold), hr, Theme.ParchmentLight,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            g.ResetClip();
 
             int h = Height;
-            var nr = new Rectangle(r.X + 4, r.Y + 22, r.Width - 8, (int)(h * 0.19));
-            TextRenderer.DrawText(g, Card.Name, FName, nr, Color.FromArgb(45, 30, 15),
+            var nr = new Rectangle(r.X + 5, r.Y + 22, r.Width - 10, (int)(h * 0.18));
+            TextRenderer.DrawText(g, Card.Name, Theme.Serif(8f), nr, Theme.Ink,
                 TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
+            // mühür / madalyon
             string big = BigValue();
-            int circleY = nr.Bottom + 1;
             int cs = (int)(h * 0.2);
+            int circleY = nr.Bottom + 1;
             if (big != null)
             {
                 var cr = new Rectangle(r.X + r.Width / 2 - cs / 2, circleY, cs, cs);
-                using (var cb = new SolidBrush(kc)) g.FillEllipse(cb, cr);
-                using (var cp = new Pen(Color.FromArgb(255, 235, 180), 2)) g.DrawEllipse(cp, cr);
-                TextRenderer.DrawText(g, big, FBig, cr, Color.White,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                if (IsTreasure) DrawMedallion(g, cr, kc); else DrawWaxSeal(g, cr, kc, Card.Id);
+                var shadowRect = cr; shadowRect.Offset(1, 1);
+                var fnt = Theme.Body(12.5f, FontStyle.Bold);
+                var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+                TextRenderer.DrawText(g, big, fnt, shadowRect, Theme.Darken(kc, 0.7f), flags);
+                TextRenderer.DrawText(g, big, fnt, cr, Theme.ParchmentLight, flags);
             }
 
-            int descTop = circleY + cs + 2;
-            var dr = new Rectangle(r.X + 5, descTop, r.Width - 10, r.Bottom - 18 - descTop);
-            TextRenderer.DrawText(g, Card.Describe(), FDesc, dr, Color.FromArgb(70, 55, 40),
+            int descTop = circleY + cs + 3;
+            var dr = new Rectangle(r.X + 6, descTop, r.Width - 12, r.Bottom - 17 - descTop);
+            TextRenderer.DrawText(g, Card.Describe(), Theme.Body(7f), dr, Theme.InkDim,
                 TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
 
-            var fr = new Rectangle(r.X, r.Bottom - 17, r.Width, 15);
-            TextRenderer.DrawText(g, FooterText(), FFoot, fr, kc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            var fr = new Rectangle(r.X, r.Bottom - 16, r.Width, 14);
+            TextRenderer.DrawText(g, FooterText(), Theme.Body(7.5f, FontStyle.Bold), fr, Theme.Darken(kc, 0.1f),
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
             if (Dimmed)
             {
-                using (var ov = new SolidBrush(Color.FromArgb(120, 60, 60, 60))) g.FillPath(ov, path);
+                using (var ov = new SolidBrush(Theme.Alpha(Theme.StoneDark, 140))) g.FillPath(ov, path);
                 var tr = new Rectangle(r.X, r.Y + r.Height / 2 - 12, r.Width, 24);
-                using (var tb = new SolidBrush(Color.FromArgb(200, 30, 30, 30))) g.FillRectangle(tb, tr);
-                TextRenderer.DrawText(g, "TAŞINIYOR", FFoot, tr, Color.White,
+                using (var tb = new SolidBrush(Theme.Alpha(Theme.StoneDark, 220))) g.FillRectangle(tb, tr);
+                using (var tl = new Pen(Theme.GoldDark)) { g.DrawLine(tl, tr.Left, tr.Top, tr.Right, tr.Top); g.DrawLine(tl, tr.Left, tr.Bottom, tr.Right, tr.Bottom); }
+                TextRenderer.DrawText(g, "TAŞINIYOR", Theme.Serif(8f), tr, Theme.Text,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
-            using var pen = new Pen(selected ? Color.Gold : Color.FromArgb(120, 90, 50), selected ? 4f : 1.5f);
-            g.DrawPath(pen, path);
+            // çerçeve: canavar kırmızı, hazine altın; seçiliyse parlak altın
+            using (var pen = new Pen(selected ? Theme.GoldBright : Theme.CardFrame(Card.Kind), selected ? 3f : 2f)) g.DrawPath(pen, path);
+            if (!selected && IsTreasure)
+                using (var inner = new Pen(Theme.Alpha(Theme.GoldBright, 90), 1f))
+                using (var ip = Theme.RoundRect(RectangleF.Inflate(r, -3, -3), 6))
+                    g.DrawPath(inner, ip);
+        }
+
+        /// <summary>Kapı kartları için düzensiz kenarlı balmumu mühür.</summary>
+        private static void DrawWaxSeal(Graphics g, Rectangle cr, Color kc, int seed)
+        {
+            var rnd = new Random(seed * 7919);
+            var pts = new PointF[18];
+            float cx = cr.X + cr.Width / 2f, cy = cr.Y + cr.Height / 2f, rad = cr.Width / 2f + 2;
+            for (int i = 0; i < pts.Length; i++)
+            {
+                double a = Math.PI * 2 * i / pts.Length;
+                float rr = rad * (0.9f + (float)rnd.NextDouble() * 0.16f);
+                pts[i] = new PointF(cx + (float)Math.Cos(a) * rr, cy + (float)Math.Sin(a) * rr);
+            }
+            using var blob = new GraphicsPath();
+            blob.AddClosedCurve(pts, 0.4f);
+            using (var pg = new PathGradientBrush(blob) { CenterColor = Theme.Lighten(kc, 0.28f), SurroundColors = new[] { Theme.Darken(kc, 0.35f) }, CenterPoint = new PointF(cx - 3, cy - 3) })
+                g.FillPath(pg, blob);
+            using (var ring = new Pen(Theme.Alpha(Theme.Darken(kc, 0.55f), 170), 1.5f))
+                g.DrawEllipse(ring, RectangleF.Inflate(cr, -3, -3));
+            using (var hl = new SolidBrush(Theme.Alpha(Theme.Highlight, 55)))
+                g.FillEllipse(hl, cr.X + cr.Width * 0.2f, cr.Y + cr.Height * 0.12f, cr.Width * 0.35f, cr.Height * 0.22f);
+        }
+
+        /// <summary>Hazine kartları için pirinç halkalı metal madalyon.</summary>
+        private static void DrawMedallion(Graphics g, Rectangle cr, Color kc)
+        {
+            var outer = RectangleF.Inflate(cr, 2, 2);
+            using (var ring = new LinearGradientBrush(Rectangle.Round(outer), Theme.GoldBright, Theme.GoldDark, 45f)) g.FillEllipse(ring, outer);
+            var inner = RectangleF.Inflate(cr, -3, -3);
+            using (var path = new GraphicsPath())
+            {
+                path.AddEllipse(inner);
+                using var pg = new PathGradientBrush(path) { CenterColor = Theme.Lighten(kc, 0.25f), SurroundColors = new[] { Theme.Darken(kc, 0.35f) } };
+                g.FillEllipse(pg, inner);
+            }
+            using (var edge = new Pen(Theme.Darken(Theme.GoldDark, 0.3f), 1f)) { g.DrawEllipse(edge, outer); g.DrawEllipse(edge, inner); }
+            using (var hl = new SolidBrush(Theme.Alpha(Theme.Highlight, 50)))
+                g.FillEllipse(hl, inner.X + inner.Width * 0.2f, inner.Y + inner.Height * 0.1f, inner.Width * 0.4f, inner.Height * 0.25f);
         }
     }
 
-    /// <summary>Üst şeritteki oyuncu bilgi kutusu.</summary>
+    /// <summary>Üst şeritteki oyuncu bilgi kutusu: taş/metal plaka.</summary>
     public class PlayerBox : Control
     {
         public Player Player { get; set; }
         public bool IsCurrent, IsViewed;
         public int Power;
-        private static readonly Font FName = new("Segoe UI", 10f, FontStyle.Bold);
-        private static readonly Font FLevel = new("Segoe UI", 20f, FontStyle.Bold);
-        private static readonly Font FSmall = new("Segoe UI", 8f);
+
+        // Sırası gelen oyuncu için yavaş nabız gibi atan meşale ışığı (tek ortak zamanlayıcı)
+        private static readonly List<PlayerBox> live = new();
+        private static System.Windows.Forms.Timer pulseTimer;
+        private static float phase;
+        private static float Pulse => 0.5f + 0.5f * (float)Math.Sin(phase);
 
         public PlayerBox(Player p)
         {
@@ -177,44 +205,108 @@ namespace ZindanAvcilari
             Size = new Size(215, 96);
             Margin = new Padding(5);
             Cursor = Cursors.Hand;
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+            live.Add(this);
+            if (pulseTimer == null)
+            {
+                pulseTimer = new System.Windows.Forms.Timer { Interval = 90 };
+                pulseTimer.Tick += (s, e) =>
+                {
+                    phase += 0.12f;
+                    foreach (var b in live)
+                        if (b.IsCurrent && !b.Player.Dead && b.IsHandleCreated && b.Visible) b.Invalidate();
+                };
+                pulseTimer.Start();
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            live.Remove(this);
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent?.BackColor ?? Color.Black);
-            var r = new Rectangle(2, 2, Width - 5, Height - 5);
-            using var path = Gfx.RoundRect(r, 10);
-            var top = Player.Dead ? Color.FromArgb(70, 70, 70) : IsCurrent ? Color.FromArgb(120, 80, 20) : Color.FromArgb(55, 72, 60);
-            var bottom = Player.Dead ? Color.FromArgb(40, 40, 40) : IsCurrent ? Color.FromArgb(70, 45, 10) : Color.FromArgb(35, 48, 40);
-            using (var b = new LinearGradientBrush(r, top, bottom, 90f)) g.FillPath(b, path);
-            using (var pen = new Pen(IsCurrent ? Color.Gold : IsViewed ? Color.LightSkyBlue : Color.FromArgb(90, 110, 95), IsCurrent || IsViewed ? 3f : 1.5f))
-                g.DrawPath(pen, path);
+            Theme.HighQuality(g);
+            bool dead = Player.Dead;
+            var r = new Rectangle(4, 4, Width - 9, Height - 9);
+            using var path = Theme.RoundRect(r, 9);
 
-            var lv = new Rectangle(r.Right - 58, r.Y + 8, 50, 50);
-            using (var lb = new SolidBrush(Color.FromArgb(200, 150, 30))) g.FillEllipse(lb, lv);
-            TextRenderer.DrawText(g, Player.Level.ToString(), FLevel, lv, Color.White,
+            if (IsCurrent && !dead) Theme.Glow(g, path, Theme.Torch, 4, (int)(70 + 90 * Pulse));
+
+            g.SetClip(path);
+            Theme.PaintSurface(g, r, Surface.Plate);
+            if (IsCurrent && !dead)
+                using (var warm = new LinearGradientBrush(r, Theme.Alpha(Theme.Torch, 45), Theme.Alpha(Theme.Torch, 0), 90f)) g.FillRectangle(warm, r);
+            if (dead)
+            {
+                using (var grey = new SolidBrush(Theme.Alpha(Theme.DeadStone, 210))) g.FillRectangle(grey, r);
+                using var crack = new Pen(Theme.Alpha(Theme.Shadow, 200), 1.4f);
+                g.DrawLines(crack, new[] { new Point(r.X + 30, r.Y), new Point(r.X + 48, r.Y + 22), new Point(r.X + 40, r.Y + 40), new Point(r.X + 62, r.Y + 64), new Point(r.X + 58, r.Bottom) });
+                g.DrawLines(crack, new[] { new Point(r.X + 40, r.Y + 40), new Point(r.X + 22, r.Y + 54), new Point(r.X + 14, r.Y + 75) });
+                g.DrawLines(crack, new[] { new Point(r.Right - 70, r.Y + 8), new Point(r.Right - 82, r.Y + 30), new Point(r.Right - 74, r.Y + 46) });
+            }
+            g.ResetClip();
+
+            // perçinler
+            foreach (var (x, y) in new[] { (r.X + 6, r.Y + 6), (r.Right - 11, r.Y + 6), (r.X + 6, r.Bottom - 11), (r.Right - 11, r.Bottom - 11) })
+            {
+                using var rv = new LinearGradientBrush(new Rectangle(x, y, 5, 5), dead ? Theme.TextDim : Theme.GoldBright, dead ? Theme.DeadStone : Theme.GoldDark, 45f);
+                g.FillEllipse(rv, x, y, 5, 5);
+            }
+
+            var borderColor = dead ? Theme.TextDisabled : IsCurrent ? Theme.GoldBright : IsViewed ? Theme.Gold : Theme.GoldDark;
+            using (var pen = new Pen(borderColor, IsCurrent ? 2.6f : IsViewed ? 2f : 1.4f)) g.DrawPath(pen, path);
+            if (IsViewed && !IsCurrent)
+                using (var inner = new Pen(Theme.Alpha(Theme.Gold, 90), 1f))
+                using (var ip = Theme.RoundRect(RectangleF.Inflate(r, -3, -3), 7))
+                    g.DrawPath(inner, ip);
+
+            // seviye madalyonu
+            var lv = new Rectangle(r.Right - 60, r.Y + 7, 48, 48);
+            using (var ring = new LinearGradientBrush(lv, dead ? Theme.TextDim : Theme.GoldBright, dead ? Theme.DeadStone : Theme.GoldDark, 45f)) g.FillEllipse(ring, lv);
+            var lvIn = Rectangle.Inflate(lv, -4, -4);
+            using (var lp = new GraphicsPath())
+            {
+                lp.AddEllipse(lvIn);
+                using var pg = new PathGradientBrush(lp)
+                {
+                    CenterColor = dead ? Theme.TextDim : Theme.GoldBright,
+                    SurroundColors = new[] { dead ? Theme.DeadStone : Theme.Darken(Theme.Gold, 0.2f) },
+                    CenterPoint = new PointF(lvIn.X + lvIn.Width * 0.4f, lvIn.Y + lvIn.Height * 0.35f)
+                };
+                g.FillEllipse(pg, lvIn);
+            }
+            using (var edge = new Pen(Theme.Darken(Theme.GoldDark, 0.4f), 1f)) { g.DrawEllipse(edge, lv); g.DrawEllipse(edge, lvIn); }
+            var lvText = lvIn; lvText.Offset(1, 1);
+            TextRenderer.DrawText(g, Player.Level.ToString(), Theme.Serif(18f), lvText, Theme.Alpha(Theme.ParchmentLight, 255),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "Seviye", FSmall, new Rectangle(lv.X - 5, lv.Bottom, 60, 16), Color.Wheat, TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, Player.Level.ToString(), Theme.Serif(18f), lvIn, Theme.Ink,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, "Seviye", Theme.Body(7.5f), new Rectangle(lv.X - 6, lv.Bottom + 1, 60, 14), Theme.TextDim, TextFormatFlags.HorizontalCenter);
 
-            string name = (Player.Dead ? "☠ " : "") + Player.Name + (Player.IsAI ? "  🤖" : "");
-            TextRenderer.DrawText(g, name, FName, new Rectangle(r.X + 8, r.Y + 6, r.Width - 70, 20), Color.White, TextFormatFlags.EndEllipsis);
+            var textColor = dead ? Theme.TextDim : Theme.Text;
+            string name = (dead ? "☠ " : "") + Player.Name + (Player.IsAI ? "  🤖" : "");
+            TextRenderer.DrawText(g, name, Theme.Serif(10.5f), new Rectangle(r.X + 10, r.Y + 6, r.Width - 74, 20), dead ? Theme.TextDim : IsCurrent ? Theme.GoldBright : Theme.Text, TextFormatFlags.EndEllipsis);
             string rc = $"{(Player.RaceCard?.Name ?? "İnsan")} · {(Player.ClassCard?.Name ?? "Sınıfsız")}";
-            TextRenderer.DrawText(g, rc, FSmall, new Rectangle(r.X + 8, r.Y + 28, r.Width - 70, 16), Color.FromArgb(200, 230, 200));
-            TextRenderer.DrawText(g, $"⚔ Güç: {Power}   🏃 +{Player.FleeBonusTotal}", FSmall, new Rectangle(r.X + 8, r.Y + 46, r.Width - 70, 16), Color.Wheat);
-            TextRenderer.DrawText(g, $"🂠 El: {Player.Hand.Count}   🛡 Eşya: {Player.Carried.Count}", FSmall, new Rectangle(r.X + 8, r.Y + 64, r.Width - 70, 16), Color.Wheat);
+            TextRenderer.DrawText(g, rc, Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 27, r.Width - 74, 16), Theme.TextDim);
+            TextRenderer.DrawText(g, $"⚔ Güç: {Power}   🏃 +{Player.FleeBonusTotal}", Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 44, r.Width - 74, 16), textColor);
+            TextRenderer.DrawText(g, $"🂠 El: {Player.Hand.Count}   🛡 Eşya: {Player.Carried.Count}", Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 61, r.Width - 74, 16), textColor);
             if (Player.NextCombatPenalty > 0)
-                TextRenderer.DrawText(g, $"Lanet -{Player.NextCombatPenalty}", FSmall, new Rectangle(r.X + 8, r.Y + 78, 100, 14), Color.Plum);
+                TextRenderer.DrawText(g, $"Lanet -{Player.NextCombatPenalty}", Theme.Body(7.5f, FontStyle.Bold), new Rectangle(r.Right - 70, r.Bottom - 16, 64, 14), Theme.Curse, TextFormatFlags.HorizontalCenter);
         }
     }
 
-    /// <summary>Animasyonlu zar.</summary>
+    /// <summary>Animasyonlu kemik/fildişi zar.</summary>
     public class DiceControl : Control
     {
         public int Value { get; private set; } = 6;
-        public Color Face = Color.White;
+        /// <summary>Son atışın sonucu: kaçış yeşil, yakalanma kırmızı parıltı (boşsa parıltı yok).</summary>
+        public Color Face = Color.Empty;
         private readonly System.Windows.Forms.Timer timer = new() { Interval = 60 };
         private int frames, final;
         private readonly Random rnd = new();
@@ -222,7 +314,9 @@ namespace ZindanAvcilari
         public DiceControl()
         {
             Size = new Size(64, 64);
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
             timer.Tick += (s, e) =>
             {
                 if (--frames <= 0) { Value = final; timer.Stop(); }
@@ -235,19 +329,30 @@ namespace ZindanAvcilari
         {
             final = result;
             frames = 12;
-            Face = escaped ? Color.FromArgb(200, 255, 200) : Color.FromArgb(255, 205, 205);
+            Face = escaped ? Theme.EscapeGlow : Theme.CaughtGlow;
             timer.Start();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Parent?.BackColor ?? Color.Black);
-            var r = new Rectangle(3, 3, Width - 7, Height - 7);
-            using var path = Gfx.RoundRect(r, 10);
-            using (var b = new SolidBrush(timer.Enabled ? Color.White : Face)) g.FillPath(b, path);
-            using (var p = new Pen(Color.FromArgb(60, 40, 20), 2)) g.DrawPath(p, path);
+            Theme.HighQuality(g);
+            var r = new Rectangle(7, 7, Width - 15, Height - 15);
+            using var path = Theme.RoundRect(r, 9);
+            if (!timer.Enabled && !Face.IsEmpty) Theme.Glow(g, path, Face, 6, 150);
+
+            using (var shadow = Theme.RoundRect(new RectangleF(r.X + 2, r.Y + 3, r.Width, r.Height), 9))
+            using (var sb = new SolidBrush(Theme.Alpha(Theme.Shadow, 120)))
+                g.FillPath(sb, shadow);
+            using (var b = new LinearGradientBrush(r, Theme.DiceIvory, Theme.DiceIvoryDark, 60f)) g.FillPath(b, path);
+            using (var hl = new LinearGradientBrush(new Rectangle(r.X, r.Y, r.Width, r.Height / 2), Theme.Alpha(Theme.Highlight, 90), Theme.Alpha(Theme.Highlight, 0), 90f))
+            {
+                g.SetClip(path);
+                g.FillRectangle(hl, r.X, r.Y, r.Width, r.Height / 2);
+                g.ResetClip();
+            }
+            using (var p = new Pen(Theme.DiceEdge, 1.6f)) g.DrawPath(p, path);
+
             int s = r.Width / 4, d = r.Width / 6;
             int x1 = r.X + s - d / 2, x2 = r.X + r.Width / 2 - d / 2, x3 = r.Right - s - d / 2;
             int y1 = r.Y + s - d / 2, y2 = r.Y + r.Height / 2 - d / 2, y3 = r.Bottom - s - d / 2;
@@ -260,8 +365,13 @@ namespace ZindanAvcilari
                 5 => new[] { (x1, y1), (x3, y1), (x2, y2), (x1, y3), (x3, y3) },
                 _ => new[] { (x1, y1), (x3, y1), (x1, y2), (x3, y2), (x1, y3), (x3, y3) }
             };
-            using var pip = new SolidBrush(Color.FromArgb(40, 25, 10));
-            foreach (var (x, y) in pts) g.FillEllipse(pip, x, y, d, d);
+            using var pip = new SolidBrush(Theme.DicePip);
+            using var pipHl = new SolidBrush(Theme.Alpha(Theme.Highlight, 70));
+            foreach (var (x, y) in pts)
+            {
+                g.FillEllipse(pip, x, y, d, d);
+                g.FillEllipse(pipHl, x + d * 0.55f, y + d * 0.55f, d * 0.3f, d * 0.3f);
+            }
         }
     }
 }

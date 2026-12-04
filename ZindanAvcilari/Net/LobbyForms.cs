@@ -3,7 +3,7 @@ namespace ZindanAvcilari.Net
     public enum StartMode { Local, Host, Join }
 
     /// <summary>Açılış ekranı: tek bilgisayar, online oda kur veya odaya katıl.</summary>
-    public class StartForm : Form
+    public class StartForm : ThemedForm
     {
         public StartMode Mode { get; private set; }
         public string PlayerName => txtName.Text.Trim();
@@ -22,16 +22,10 @@ namespace ZindanAvcilari.Net
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(460, 470);
-            BackColor = Color.FromArgb(34, 49, 40);
-            ForeColor = Color.White;
-            Font = new Font("Segoe UI", 10f);
 
-            Controls.Add(new Label
-            {
-                Text = "⚔ ZİNDAN AVCILARI ⚔", Font = new Font("Segoe UI", 20f, FontStyle.Bold), ForeColor = Color.Gold,
-                TextAlign = ContentAlignment.MiddleCenter, Bounds = new Rectangle(0, 12, 460, 44)
-            });
-            Controls.Add(new Label { Text = "Adın:", Bounds = new Rectangle(40, 75, 60, 25) });
+            // Başlık: kılıç simgeleri TitleLabel tarafından iki yana çiziliyor
+            Controls.Add(new TitleLabel("ZİNDAN AVCILARI") { Bounds = new Rectangle(0, 6, 460, 56) });
+            Controls.Add(new Label { Text = "Adın:", Bounds = new Rectangle(40, 75, 60, 25), Font = Theme.Serif(10.5f), ForeColor = Theme.Gold });
             txtName = new TextBox { Bounds = new Rectangle(110, 72, 300, 25), MaxLength = 16 };
             try { if (File.Exists(NameFile)) txtName.Text = File.ReadAllText(NameFile).Trim(); } catch { }
             if (txtName.Text.Length == 0) txtName.Text = Environment.UserName;
@@ -39,51 +33,47 @@ namespace ZindanAvcilari.Net
 
             // --- Online oda kur
             var gHost = Group("🌐 Online Oda Kur", 115, 95);
-            gHost.Controls.Add(new Label { Text = "Oyuncu sayısı:", Bounds = new Rectangle(15, 30, 110, 25), ForeColor = Color.White });
+            gHost.Controls.Add(new Label { Text = "Oyuncu sayısı:", Bounds = new Rectangle(15, 30, 110, 25), ForeColor = Theme.Text });
             numSeats = new NumericUpDown { Minimum = 3, Maximum = 6, Value = 4, Bounds = new Rectangle(130, 28, 55, 25) };
             gHost.Controls.Add(numSeats);
-            gHost.Controls.Add(new Label { Text = "Boş koltuklara bilgisayar oturur.", Bounds = new Rectangle(15, 60, 230, 22), ForeColor = Color.LightGray, Font = new Font("Segoe UI", 8.5f) });
-            var bHost = Big("Oda Kur", Color.FromArgb(40, 110, 160), new Rectangle(250, 28, 140, 50));
+            gHost.Controls.Add(new Label { Text = "Boş koltuklara bilgisayar oturur.", Bounds = new Rectangle(15, 60, 230, 22), ForeColor = Theme.TextDim, Font = Theme.Body(8.5f) });
+            var bHost = Big("Oda Kur", Theme.AccentHost, new Rectangle(250, 28, 140, 50));
             bHost.Click += (s, e) => Finish(StartMode.Host);
             gHost.Controls.Add(bHost);
 
             // --- Odaya katıl
             var gJoin = Group("🔑 Online Odaya Katıl", 222, 95);
-            gJoin.Controls.Add(new Label { Text = "Oda kodu:", Bounds = new Rectangle(15, 30, 80, 25), ForeColor = Color.White });
-            txtCode = new TextBox { Bounds = new Rectangle(100, 27, 120, 30), CharacterCasing = CharacterCasing.Upper, MaxLength = 6, Font = new Font("Consolas", 13f, FontStyle.Bold) };
+            gJoin.Controls.Add(new Label { Text = "Oda kodu:", Bounds = new Rectangle(15, 30, 80, 25), ForeColor = Theme.Text });
+            txtCode = new TextBox { Bounds = new Rectangle(100, 27, 120, 30), CharacterCasing = CharacterCasing.Upper, MaxLength = 6, Font = Theme.Mono(13f) };
             gJoin.Controls.Add(txtCode);
-            gJoin.Controls.Add(new Label { Text = "Kodu odayı kuran arkadaşından al.", Bounds = new Rectangle(15, 62, 230, 22), ForeColor = Color.LightGray, Font = new Font("Segoe UI", 8.5f) });
-            var bJoin = Big("Katıl", Color.FromArgb(46, 125, 50), new Rectangle(250, 28, 140, 50));
+            gJoin.Controls.Add(new Label { Text = "Kodu odayı kuran arkadaşından al.", Bounds = new Rectangle(15, 62, 230, 22), ForeColor = Theme.TextDim, Font = Theme.Body(8.5f) });
+            var bJoin = Big("Katıl", Theme.AccentPlay, new Rectangle(250, 28, 140, 50));
             bJoin.Click += (s, e) => Finish(StartMode.Join);
             gJoin.Controls.Add(bJoin);
 
             // --- Tek bilgisayar
             var gLocal = Group("💻 Tek Bilgisayar", 329, 95);
-            gLocal.Controls.Add(new Label { Text = "Bilgisayara karşı ya da\naynı bilgisayarda sırayla oyna.", Bounds = new Rectangle(15, 28, 230, 45), ForeColor = Color.LightGray, Font = new Font("Segoe UI", 9f) });
-            var bLocal = Big("Başla", Color.FromArgb(150, 90, 20), new Rectangle(250, 28, 140, 50));
+            gLocal.Controls.Add(new Label { Text = "Bilgisayara karşı ya da\naynı bilgisayarda sırayla oyna.", Bounds = new Rectangle(15, 28, 230, 45), ForeColor = Theme.TextDim, Font = Theme.Body(9f) });
+            var bLocal = Big("Başla", Theme.AccentDoor, new Rectangle(250, 28, 140, 50));
             bLocal.Click += (s, e) => Finish(StartMode.Local);
             gLocal.Controls.Add(bLocal);
 
             Controls.Add(new Label
             {
                 Text = "Online oyun KaripTV sunucusu üzerinden çalışır; internet bağlantısı yeterli.",
-                Bounds = new Rectangle(20, 435, 420, 22), ForeColor = Color.LightGray, Font = new Font("Segoe UI", 8.5f), TextAlign = ContentAlignment.MiddleCenter
+                Bounds = new Rectangle(20, 435, 420, 22), ForeColor = Theme.TextDim, Font = Theme.Body(8.5f, FontStyle.Italic), TextAlign = ContentAlignment.MiddleCenter
             });
         }
 
-        private GroupBox Group(string title, int y, int h)
+        private BrassGroupBox Group(string title, int y, int h)
         {
-            var g = new GroupBox { Text = title, Bounds = new Rectangle(25, y, 410, h), ForeColor = Color.Gold, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+            var g = new BrassGroupBox { Text = title, Bounds = new Rectangle(25, y, 410, h) };
             Controls.Add(g);
             return g;
         }
 
-        private static Button Big(string text, Color c, Rectangle r)
-        {
-            var b = new Button { Text = text, Bounds = r, BackColor = c, ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 11f, FontStyle.Bold), Cursor = Cursors.Hand };
-            b.FlatAppearance.BorderColor = Color.FromArgb(255, 220, 150);
-            return b;
-        }
+        private static DungeonButton Big(string text, Color accent, Rectangle r) =>
+            new(text, accent) { Bounds = r, Font = Theme.Serif(11.5f) };
 
         private void Finish(StartMode mode)
         {
@@ -107,13 +97,14 @@ namespace ZindanAvcilari.Net
     }
 
     /// <summary>Online bekleme salonu. Odayı kuran oyunu başlatır; katılanlar bekler.</summary>
-    public class LobbyForm : Form
+    public class LobbyForm : ThemedForm
     {
         private readonly NetSession session;
         private readonly int seats;
         private readonly ListBox list;
-        private readonly Label lblStatus, lblCode;
-        private readonly Button btnStart, btnCopy;
+        private readonly Label lblStatus;
+        private readonly GlowCodeLabel lblCode;
+        private readonly DungeonButton btnStart, btnCopy;
         private readonly List<(string name, string clientId)> joined = new();
         private readonly System.Windows.Forms.Timer helloTimer = new() { Interval = 2500 };
 
@@ -131,31 +122,22 @@ namespace ZindanAvcilari.Net
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(420, 420);
-            BackColor = Color.FromArgb(34, 49, 40);
-            ForeColor = Color.White;
-            Font = new Font("Segoe UI", 10f);
 
-            Controls.Add(new Label { Text = "ODA KODU", Bounds = new Rectangle(0, 12, 420, 20), TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.LightGray });
-            lblCode = new Label
-            {
-                Text = session.Code, Bounds = new Rectangle(60, 32, 300, 56), TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Consolas", 32f, FontStyle.Bold), ForeColor = Color.Gold
-            };
+            Controls.Add(new OrnateHeader { Text = "ODA KODU", Bounds = new Rectangle(110, 4, 200, 26), TextAlign = ContentAlignment.MiddleCenter });
+            lblCode = new GlowCodeLabel { Text = session.Code, Bounds = new Rectangle(70, 32, 280, 58) };
             Controls.Add(lblCode);
-            btnCopy = new Button { Text = "Kopyala", Bounds = new Rectangle(160, 90, 100, 28), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(60, 80, 70) };
+            btnCopy = new DungeonButton("Kopyala", Theme.AccentGold) { Bounds = new Rectangle(155, 92, 110, 30) };
             btnCopy.Click += (s, e) => { Clipboard.SetText(session.Code); btnCopy.Text = "Kopyalandı"; };
             Controls.Add(btnCopy);
 
-            lblStatus = new Label { Bounds = new Rectangle(20, 125, 380, 40), ForeColor = Color.Wheat, Text = "Sunucuya bağlanılıyor..." };
+            lblStatus = new Label { Bounds = new Rectangle(20, 127, 380, 40), ForeColor = Theme.Text, Text = "Sunucuya bağlanılıyor..." };
             Controls.Add(lblStatus);
-            list = new ListBox { Bounds = new Rectangle(20, 170, 380, 170), Font = new Font("Segoe UI", 11f), BackColor = Color.FromArgb(250, 244, 228) };
+            list = new ListBox { Bounds = new Rectangle(20, 170, 380, 170), Font = Theme.Body(11f) };
             Controls.Add(list);
 
-            btnStart = new Button
+            btnStart = new DungeonButton(session.IsHost ? "⚔ Oyunu Başlat" : "Odayı kuranın başlatması bekleniyor...", Theme.AccentGold)
             {
-                Text = session.IsHost ? "Oyunu Başlat" : "Odayı kuranın başlatması bekleniyor...",
-                Bounds = new Rectangle(20, 355, 380, 46), Enabled = false, FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(200, 150, 30), ForeColor = Color.Black, Font = new Font("Segoe UI", 11f, FontStyle.Bold)
+                Bounds = new Rectangle(20, 355, 380, 46), Enabled = false, Font = Theme.Serif(12f)
             };
             btnStart.Click += (s, e) => StartGame();
             Controls.Add(btnStart);

@@ -1,7 +1,7 @@
 namespace ZindanAvcilari
 {
     /// <summary>Yeni oyun kurulum penceresi: oyuncu sayısı, isimler, insan/bilgisayar.</summary>
-    public class SetupForm : Form
+    public class SetupForm : ThemedForm
     {
         private readonly NumericUpDown numPlayers;
         private readonly List<TextBox> names = new();
@@ -16,18 +16,9 @@ namespace ZindanAvcilari
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(420, 420);
-            BackColor = Color.FromArgb(34, 49, 40);
-            ForeColor = Color.White;
-            Font = new Font("Segoe UI", 10f);
 
-            var title = new Label
-            {
-                Text = "⚔ ZİNDAN AVCILARI ⚔", Font = new Font("Segoe UI", 18f, FontStyle.Bold),
-                ForeColor = Color.Gold, AutoSize = false, TextAlign = ContentAlignment.MiddleCenter,
-                Bounds = new Rectangle(0, 10, 420, 40)
-            };
-            Controls.Add(title);
-            Controls.Add(new Label { Text = "Oyuncu sayısı (3-6):", Bounds = new Rectangle(30, 65, 160, 25) });
+            Controls.Add(new TitleLabel("ZİNDAN AVCILARI") { Bounds = new Rectangle(0, 4, 420, 54), Font = Theme.Serif(21f) });
+            Controls.Add(new Label { Text = "Oyuncu sayısı (3-6):", Bounds = new Rectangle(30, 65, 160, 25), Font = Theme.Serif(10.5f), ForeColor = Theme.Gold });
             numPlayers = new NumericUpDown { Minimum = 3, Maximum = 6, Value = 4, Bounds = new Rectangle(200, 63, 60, 25) };
             numPlayers.ValueChanged += (s, e) => UpdateRows();
             Controls.Add(numPlayers);
@@ -35,7 +26,7 @@ namespace ZindanAvcilari
             string[] defaults = { firstName, "Bilge Bot", "Cesur Bot", "Kurnaz Bot", "Şanslı Bot", "Huysuz Bot" };
             for (int i = 0; i < 6; i++)
             {
-                var row = new Panel { Bounds = new Rectangle(30, 100 + i * 40, 360, 34) };
+                var row = new Panel { Bounds = new Rectangle(30, 100 + i * 40, 360, 34), BackColor = Color.Transparent };
                 var tb = new TextBox { Text = defaults[i], Bounds = new Rectangle(0, 3, 200, 25) };
                 var cb = new CheckBox { Text = "Bilgisayar", Checked = i != 0, Bounds = new Rectangle(220, 3, 130, 25) };
                 row.Controls.Add(tb);
@@ -44,11 +35,7 @@ namespace ZindanAvcilari
                 rows.Add(row); names.Add(tb); ais.Add(cb);
             }
 
-            var ok = new Button
-            {
-                Text = "Oyunu Başlat", Bounds = new Rectangle(120, 355, 180, 40), BackColor = Color.FromArgb(200, 150, 30),
-                ForeColor = Color.Black, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 11f, FontStyle.Bold)
-            };
+            var ok = new DungeonButton("⚔ Oyunu Başlat", Theme.AccentGold) { Bounds = new Rectangle(110, 355, 200, 42), Font = Theme.Serif(12f) };
             ok.Click += (s, e) =>
             {
                 int n = (int)numPlayers.Value;
@@ -75,16 +62,16 @@ namespace ZindanAvcilari
         {
             var list = items.ToList();
             if (list.Count == 0) return default;
-            using var f = new Form
+            using var f = new ThemedForm
             {
                 Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(340, 300), MaximizeBox = false, MinimizeBox = false, Font = new Font("Segoe UI", 10f)
+                ClientSize = new Size(340, 300), MaximizeBox = false, MinimizeBox = false
             };
             var lb = new ListBox { Bounds = new Rectangle(10, 10, 320, 230) };
             foreach (var it in list) lb.Items.Add(label(it));
             lb.SelectedIndex = 0;
-            var ok = new Button { Text = "Seç", DialogResult = DialogResult.OK, Bounds = new Rectangle(140, 252, 90, 34) };
-            var cancel = new Button { Text = "İptal", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(240, 252, 90, 34) };
+            var ok = new DungeonButton("Seç", Theme.AccentPlay) { DialogResult = DialogResult.OK, Bounds = new Rectangle(140, 252, 90, 36) };
+            var cancel = new DungeonButton("İptal", Theme.AccentDanger) { DialogResult = DialogResult.Cancel, Bounds = new Rectangle(240, 252, 90, 36) };
             lb.DoubleClick += (s, e) => { f.DialogResult = DialogResult.OK; };
             f.Controls.AddRange(new Control[] { lb, ok, cancel });
             f.AcceptButton = ok;
@@ -99,22 +86,22 @@ namespace ZindanAvcilari
             var cands = g.Players.Where(p => p != c.Fighter && !p.Dead).ToList();
             if (cands.Count == 0) return null;
             int treasures = c.Monsters.Sum(m => m.TreasureCount);
-            using var f = new Form
+            using var f = new ThemedForm
             {
                 Text = "Yardım İste", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
-                ClientSize = new Size(380, 300), MaximizeBox = false, MinimizeBox = false, Font = new Font("Segoe UI", 10f)
+                ClientSize = new Size(380, 300), MaximizeBox = false, MinimizeBox = false
             };
-            f.Controls.Add(new Label { Text = "Kimden yardım istiyorsun?", Bounds = new Rectangle(10, 10, 360, 22) });
+            f.Controls.Add(new OrnateHeader { Text = "🤝 Kimden yardım istiyorsun?", Bounds = new Rectangle(10, 4, 360, 28) });
             var lb = new ListBox { Bounds = new Rectangle(10, 35, 360, 150) };
             foreach (var p in cands)
                 lb.Items.Add($"{p.Name}{(p.IsAI ? " (bilgisayar)" : "")} — Seviye {p.Level}, güç {p.BaseStrength}, {p.RaceCard?.Name ?? "İnsan"} {p.ClassCard?.Name ?? ""}");
             lb.SelectedIndex = 0;
             f.Controls.Add(lb);
-            f.Controls.Add(new Label { Text = $"Teklif edilecek hazine kartı (toplam {treasures}):", Bounds = new Rectangle(10, 195, 280, 22) });
+            f.Controls.Add(new Label { Text = $"Teklif edilecek hazine kartı (toplam {treasures}):", Bounds = new Rectangle(10, 195, 285, 22), ForeColor = Theme.Text });
             var num = new NumericUpDown { Minimum = 0, Maximum = Math.Max(0, treasures), Value = Math.Min(treasures, Math.Max(1, treasures / 2)), Bounds = new Rectangle(300, 193, 70, 25) };
             f.Controls.Add(num);
-            var ok = new Button { Text = "Teklif Et", DialogResult = DialogResult.OK, Bounds = new Rectangle(170, 250, 100, 36) };
-            var cancel = new Button { Text = "Vazgeç", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(275, 250, 95, 36) };
+            var ok = new DungeonButton("Teklif Et", Theme.AccentPlay) { DialogResult = DialogResult.OK, Bounds = new Rectangle(165, 250, 105, 38) };
+            var cancel = new DungeonButton("Vazgeç", Theme.AccentDanger) { DialogResult = DialogResult.Cancel, Bounds = new Rectangle(275, 250, 95, 38) };
             f.Controls.Add(ok);
             f.Controls.Add(cancel);
             f.AcceptButton = ok;
@@ -125,13 +112,16 @@ namespace ZindanAvcilari
 
         public static void ShowRules(IWin32Window owner)
         {
-            using var f = new Form
+            using var f = new ThemedForm
             {
                 Text = "Nasıl Oynanır?", StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(640, 600),
-                Font = new Font("Segoe UI", 10f)
+                Padding = new Padding(14)
             };
-            var rtb = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.FromArgb(255, 250, 235), Text = RulesText, BorderStyle = BorderStyle.None };
-            f.Controls.Add(rtb);
+            var frame = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10), BackColor = Theme.ParchmentLight };
+            var rtb = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, Text = RulesText, BorderStyle = BorderStyle.None, Font = Theme.Body(10f) };
+            frame.Controls.Add(rtb);
+            f.Controls.Add(frame);
+            f.Controls.Add(new OrnateHeader { Text = "📜 Zindanın Kuralları", Dock = DockStyle.Top, Height = 34, Font = Theme.Serif(13f) });
             f.ShowDialog(owner);
         }
 

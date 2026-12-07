@@ -27,6 +27,17 @@ namespace ZindanAvcilari
         private readonly HashSet<Card> selected = new();
         private bool busy, gameOverShown, syncingCombo, helpDialogOpen;
         private readonly List<(string name, bool ai)> autoStart;
+        private readonly Launch launch;
+        private bool leaveConfirmed;
+
+        /// <summary>Pencere kapanırken ana menüye dönülsün mü (yoksa program kapanır).</summary>
+        public bool ReturnToMenu { get; private set; }
+
+        /// <summary>Ana menüden gelen oyunu başlatır.</summary>
+        public MainForm(Launch launch) : this((List<(string name, bool ai)>)null)
+        {
+            this.launch = launch;
+        }
 
         // Arayüz elemanları
         private FlowLayoutPanel flowPlayers, flowMonsters, flowHand, flowFront;
@@ -53,9 +64,13 @@ namespace ZindanAvcilari
             Shown += (s, e) =>
             {
                 if (this.autoStart != null) StartLocal(this.autoStart);
-                else ShowStart();
+                else if (launch != null) StartFromLaunch(launch);
             };
-            FormClosing += (s, e) => LeaveSession();
+            FormClosing += (s, e) =>
+            {
+                if (!leaveConfirmed && e.CloseReason == CloseReason.UserClosing && !ConfirmLeave()) { e.Cancel = true; return; }
+                LeaveSession();
+            };
         }
 
         // =================================================================== ARAYÜZ KURULUMU
@@ -77,7 +92,7 @@ namespace ZindanAvcilari
             // --- Menü
             var menu = new MenuStrip { Renderer = new DungeonMenuRenderer(), ForeColor = Theme.Text, Font = Theme.Body(9f) };
             var mGame = new ToolStripMenuItem("Oyun");
-            mGame.DropDownItems.Add("Yeni Oyun / Oda", null, (s, e) => { if (ConfirmLeave()) { LeaveSession(); ShowStart(); } });
+            mGame.DropDownItems.Add("Ana Menüye Dön", null, (s, e) => BackToMenu(false));
             miCode = new ToolStripMenuItem("Oda kodunu kopyala", null, (s, e) => { if (session != null) { Clipboard.SetText(session.Code); Warn($"Oda kodu kopyalandı: {session.Code}"); } });
             mGame.DropDownItems.Add(miCode);
             mGame.DropDownItems.Add("Nasıl Oynanır?", null, (s, e) => Dialogs.ShowRules(this));
@@ -203,42 +218,23 @@ namespace ZindanAvcilari
 
         // =================================================================== OYUN BAŞLATMA
 
-        private void ShowStart()
+        private void StartFromLaunch(Launch l)
         {
-            using var start = new StartForm();
-            if (start.ShowDialog(this) != DialogResult.OK)
+            switch (l.Mode)
             {
-                if (game == null) Close();
-                return;
-            }
-            switch (start.Mode)
-            {
-                case StartMode.Local:
-                    StartLocal(start.LocalSetup);
-                    break;
-                case StartMode.Host:
-                {
-                    var s = new NetSession { IsHost = true, MyName = start.PlayerName };
-                    using var lobby = new LobbyForm(WithCode(s, NetSession.NewCode()), start.Seats);
-                    if (lobby.ShowDialog(this) != DialogResult.OK) { s.Dispose(); if (game == null) ShowStart(); return; }
-                    StartHost(s, lobby.Seating);
-                    break;
-                }
-                case StartMode.Join:
-                {
-                    var s = new NetSession { IsHost = false, MyName = start.PlayerName };
-                    using var lobby = new LobbyForm(WithCode(s, start.Code), 0);
-                    if (lobby.ShowDialog(this) != DialogResult.OK) { s.Dispose(); if (game == null) ShowStart(); return; }
-                    StartClient(s, lobby.FirstState);
-                    break;
-                }
+                case StartMode.Local: StartLocal(l.LocalSetup); break;
+                case StartMode.Host: StartHost(l.Session, l.Seating); break;
+                case StartMode.Join: StartClient(l.Session, l.FirstState); break;
             }
         }
 
-        private static NetSession WithCode(NetSession s, string code)
+        /// <summary>Oyunu bırakıp ana menüye döner. force: onay sormadan (bağlantı koptuğunda, oyun bittiğinde).</summary>
+        private void BackToMenu(bool force)
         {
-            s.PresetCode(code);
-            return s;
+            if (!force && !ConfirmLeave()) return;
+            leaveConfirmed = true;
+            ReturnToMenu = true;
+            Close();
         }
 
         private void ResetView()
@@ -327,8 +323,8 @@ namespace ZindanAvcilari
 
         private bool ConfirmLeave() =>
             game == null || game.Phase == Phase.GameOver || mode == Mode.Local ||
-            MessageBox.Show(this, mode == Mode.Host ? "Odayı kapatırsan oyun herkes için biter. Emin misin?" : "Oyundan ayrılırsan yerine bilgisayar oynar. Emin misin?",
-                "Oyundan Çık", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+            DungeonMessage.Ask(this, mode == Mode.Host ? "Odayı kapatırsan oyun herkes için biter. Emin misin?" : "Oyundan ayrılırsan yerine bilgisayar oynar. Emin misin?",
+                "Oyundan Çık", MessageKind.Warning, "Ayrıl", "Kal");
 
         private void LeaveSession()
         {
@@ -459,7 +455,9 @@ namespace ZindanAvcilari
             if (session == old)
             {
                 lblNet.Text = "⚠ Bağlantı yok";
-                Warn("Sunucu bağlantısı koptu ve yeniden kurulamadı.\n" + reason);
+                if (DungeonMessage.Ask(this, "Sunucu bağlantısı koptu ve yeniden kurulamadı.\n" + reason + "\n\nAna menüye dönülsün mü?",
+                        "Bağlantı Koptu", MessageKind.Error, "Ana Menü", "Burada Kal"))
+                    BackToMenu(true);
             }
         }
 
@@ -530,15 +528,16 @@ namespace ZindanAvcilari
             lblDice.Text = $"{name}: {roll} → {total}\n{(esc ? "KAÇTI!" : "YAKALANDI!")}";
         }
 
-        private void Warn(string msg) => MessageBox.Show(this, msg, "Zindan Avcıları", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        private void Warn(string msg) => DungeonMessage.Show(this, msg, "Zindan Avcıları", MessageKind.Info);
 
         private void CheckGameOver()
         {
             if (game?.Phase != Phase.GameOver || gameOverShown || game.Winner == null) return;
             gameOverShown = true;
             aiTimer.Stop();
-            MessageBox.Show(this, $"🏆 {game.Winner.Name} 10. seviyeye ulaştı ve oyunu kazandı!\n\nYeni oyun için: Oyun → Yeni Oyun / Oda",
-                "Oyun Bitti", MessageBoxButtons.OK, MessageBoxIcon.Exclamation);
+            if (DungeonMessage.Ask(this, $"{game.Winner.Name} 10. seviyeye ulaştı ve oyunu kazandı!\n\nAna menüye dönüp yeni bir oyun başlatabilirsin.",
+                    "Oyun Bitti", MessageKind.Victory, "Ana Menü", "Masada Kal"))
+                BeginInvoke(() => BackToMenu(true));
         }
 
         private void TakeOver()
@@ -628,8 +627,8 @@ namespace ZindanAvcilari
             var sel = SelectedAll();
             if (sel.Count == 0) { Warn("Satmak için elinden veya önünden eşya seç (birden fazla seçebilirsin)."); return; }
             int total = sel.Sum(c => c.Gold);
-            if (MessageBox.Show(this, $"{sel.Count} kart, toplam {total} altın. Satılsın mı?\n(Artan altın kaybolur.)", "Eşya Sat",
-                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (!DungeonMessage.Ask(this, $"{sel.Count} kart, toplam {total} altın. Satılsın mı?\n(Artan altın kaybolur.)", "Eşya Sat",
+                    MessageKind.Question, "Sat", "Vazgeç")) return;
             selected.Clear();
             Act(new Intent { A = "sell", Cards = sel.Select(c => c.Id).ToList() });
         }
@@ -662,8 +661,8 @@ namespace ZindanAvcilari
             var c = game.Combat;
             if (c == null) return;
             if (c.Fighter == Viewer && !game.PlayerWinning() && (c.InterferenceDone || mode == Mode.Client) &&
-                MessageBox.Show(this, $"Şu an kaybediyorsun ({game.PlayerPower()} - {game.MonstersPower()}).\nKaçmak için zar atılacak (5+ gerekli). Devam edilsin mi?",
-                    "Kaç!", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                !DungeonMessage.Ask(this, $"Şu an kaybediyorsun ({game.PlayerPower()} - {game.MonstersPower()}).\nKaçmak için zar atılacak (5+ gerekli). Devam edilsin mi?",
+                    "Kaç!", MessageKind.Warning, "Zar At", "Vazgeç"))
                 return;
             targetMonsterIndex = -1;
             Act(new Intent { A = "resolve" });
@@ -683,8 +682,8 @@ namespace ZindanAvcilari
             helpDialogOpen = true;
             BeginInvoke(() =>
             {
-                var yes = MessageBox.Show(this, $"{h.Helper.Name}!\n\n{h.Fighter.Name} savaşta senden yardım istiyor.\nKarşılığında {h.Share} hazine kartı verecek.\n\nYardım ediyor musun?",
-                    "Yardım İsteği", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                var yes = DungeonMessage.Ask(this, $"{h.Helper.Name}!\n\n{h.Fighter.Name} savaşta senden yardım istiyor.\nKarşılığında {h.Share} hazine kartı verecek.\n\nYardım ediyor musun?",
+                    "Yardım İsteği", MessageKind.Question, "Yardım Et", "Reddet");
                 helpDialogOpen = false;
                 Act(new Intent { A = "helpReply", Yes = yes }, PlayerAt(helperIdx));
             });

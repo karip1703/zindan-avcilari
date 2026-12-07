@@ -1,3 +1,5 @@
+using ZindanAvcilari.Net;
+
 namespace ZindanAvcilari
 {
     internal static class Program
@@ -6,7 +8,49 @@ namespace ZindanAvcilari
         private static void Main()
         {
             ApplicationConfiguration.Initialize();
-            Application.Run(new MainForm());
+            Application.Run(new AppFlow());
+        }
+    }
+
+    /// <summary>
+    /// Pencere akışı: önce yalnızca ana menü açılır; oda kurulup oyun başlayınca
+    /// (veya odaya katılınınca) oyun ekranı gelir. Oyundan "Ana Menüye Dön" ile
+    /// menüye geri dönülür. Tek mesaj döngüsü kullanıldığı için ağ olayları
+    /// pencere değişiminde kaybolmaz.
+    /// </summary>
+    internal class AppFlow : ApplicationContext
+    {
+        public AppFlow() => ShowMenu();
+
+        private void ShowMenu()
+        {
+            var menu = new StartForm();
+            bool launched = false;
+            menu.Launched += launch =>
+            {
+                launched = true;
+                ShowGame(launch);
+                menu.Close();
+            };
+            menu.FormClosed += (s, e) =>
+            {
+                menu.Dispose();
+                if (!launched) ExitThread();
+            };
+            menu.Show();
+        }
+
+        private void ShowGame(Launch launch)
+        {
+            var game = new MainForm(launch);
+            game.FormClosed += (s, e) =>
+            {
+                bool back = game.ReturnToMenu;
+                game.Dispose();
+                if (back) ShowMenu();
+                else ExitThread();
+            };
+            game.Show();
         }
     }
 }

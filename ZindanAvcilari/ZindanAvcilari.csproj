@@ -13,4 +13,9 @@
     <Description>Online oynanabilen zindan temalı kart oyunu</Description>
   </PropertyGroup>
 
+  <!-- Kart resimleri: Kartlar klasöründeki resimler exe'nin içine gömülür (tek dosya olarak kalır) -->
+  <ItemGroup>
+    <EmbeddedResource Include="Kartlar\**\*.png;Kartlar\**\*.jpg;Kartlar\**\*.jpeg" LogicalName="Kartlar/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

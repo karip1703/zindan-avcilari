@@ -100,26 +100,47 @@ namespace ZindanAvcilari
             g.ResetClip();
 
             int h = Height;
-            var nr = new Rectangle(r.X + 5, r.Y + 22, r.Width - 10, (int)(h * 0.18));
-            TextRenderer.DrawText(g, Card.Name, Theme.Serif(8f), nr, Theme.Ink,
-                TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-
-            // mühür / madalyon
             string big = BigValue();
-            int cs = (int)(h * 0.2);
-            int circleY = nr.Bottom + 1;
-            if (big != null)
+            int descTop;
+            var art = CardArt.Has(Card.Name) ? CardArt.Get(Card.Name) : null;
+            if (art != null)
             {
-                var cr = new Rectangle(r.X + r.Width / 2 - cs / 2, circleY, cs, cs);
-                if (IsTreasure) DrawMedallion(g, cr, kc); else DrawWaxSeal(g, cr, kc, Card.Id);
-                var shadowRect = cr; shadowRect.Offset(1, 1);
-                var fnt = Theme.Body(12.5f, FontStyle.Bold);
-                var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
-                TextRenderer.DrawText(g, big, fnt, shadowRect, Theme.Darken(kc, 0.7f), flags);
-                TextRenderer.DrawText(g, big, fnt, cr, Theme.ParchmentLight, flags);
+                // --- resimli düzen: ad, çerçeveli resim, resmin köşesinde küçük madalyon
+                // uzun adlar iki satıra iner: yazı biraz küçülür, resim o kadar kısalır
+                const TextFormatFlags nameFlags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+                int baseNameH = (int)(h * 0.13);
+                var nameFont = Theme.Serif(8f);
+                var sz = TextRenderer.MeasureText(g, Card.Name, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
+                if (sz.Height > baseNameH)
+                {
+                    nameFont = Theme.Serif(7f);
+                    sz = TextRenderer.MeasureText(g, Card.Name, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
+                }
+                int nameH = Math.Max(baseNameH, Math.Min(sz.Height + 2, baseNameH * 2));
+                var nr = new Rectangle(r.X + 5, r.Y + 21, r.Width - 10, nameH);
+                TextRenderer.DrawText(g, Card.Name, nameFont, nr, Theme.Ink, nameFlags);
+                var ar = new Rectangle(r.X + 7, nr.Bottom + 1, r.Width - 14, (int)(h * 0.32) - (nameH - baseNameH));
+                DrawArtFrame(g, ar);
+                if (big != null)
+                {
+                    int bs = (int)(h * 0.16);
+                    var cr = new Rectangle(ar.Right - bs + 5, ar.Bottom - bs + 6, bs, bs);
+                    DrawBadge(g, cr, kc, big, 10f);
+                }
+                descTop = ar.Bottom + 7;
             }
+            else
+            {
+                var nr = new Rectangle(r.X + 5, r.Y + 22, r.Width - 10, (int)(h * 0.18));
+                TextRenderer.DrawText(g, Card.Name, Theme.Serif(8f), nr, Theme.Ink,
+                    TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
-            int descTop = circleY + cs + 3;
+                // mühür / madalyon
+                int cs = (int)(h * 0.2);
+                int circleY = nr.Bottom + 1;
+                if (big != null) DrawBadge(g, new Rectangle(r.X + r.Width / 2 - cs / 2, circleY, cs, cs), kc, big, 12.5f);
+                descTop = circleY + cs + 3;
+            }
             var dr = new Rectangle(r.X + 6, descTop, r.Width - 12, r.Bottom - 17 - descTop);
             TextRenderer.DrawText(g, Card.Describe(), Theme.Body(7f), dr, Theme.InkDim,
                 TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
@@ -144,6 +165,42 @@ namespace ZindanAvcilari
                 using (var inner = new Pen(Theme.Alpha(Theme.GoldBright, 90), 1f))
                 using (var ip = Theme.RoundRect(RectangleF.Inflate(r, -3, -3), 6))
                     g.DrawPath(inner, ip);
+        }
+
+        /// <summary>Kapı kartında balmumu mühür, hazine kartında madalyon; ortasında kartın değeri.</summary>
+        private void DrawBadge(Graphics g, Rectangle cr, Color kc, string text, float fontSize)
+        {
+            if (IsTreasure) DrawMedallion(g, cr, kc); else DrawWaxSeal(g, cr, kc, Card.Id);
+            var shadowRect = cr; shadowRect.Offset(1, 1);
+            var fnt = Theme.Body(fontSize, FontStyle.Bold);
+            var flags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, text, fnt, shadowRect, Theme.Darken(kc, 0.7f), flags);
+            TextRenderer.DrawText(g, text, fnt, cr, Theme.ParchmentLight, flags);
+        }
+
+        /// <summary>Kart resmini yaldızlı, köşeleri yuvarlak bir çerçeve içinde çizer.</summary>
+        private void DrawArtFrame(Graphics g, Rectangle ar)
+        {
+            var bmp = CardArt.GetScaled(Card.Name, ar.Width, ar.Height);
+            using var frame = Theme.RoundRect(ar, 4);
+            using (var sh = Theme.RoundRect(new RectangleF(ar.X + 1.5f, ar.Y + 2, ar.Width, ar.Height), 4))
+            using (var sb = new SolidBrush(Theme.Alpha(Theme.Shadow, 90)))
+                g.FillPath(sb, sh);
+            var state = g.Save();
+            g.SetClip(frame);
+            if (bmp != null) g.DrawImageUnscaled(bmp, ar.X, ar.Y);
+            // kenarlara doğru hafif karartma: resim parşömene gömülmüş gibi dursun
+            using (var vp = new GraphicsPath())
+            {
+                vp.AddRectangle(RectangleF.Inflate(ar, ar.Width * 0.25f, ar.Height * 0.25f));
+                using var pg = new PathGradientBrush(vp) { CenterColor = Color.Transparent, SurroundColors = new[] { Theme.Alpha(Theme.Shadow, 150) }, FocusScales = new PointF(0.62f, 0.55f) };
+                g.FillRectangle(pg, ar);
+            }
+            g.Restore(state);
+            using (var outer = new Pen(Theme.GoldDark, 2f)) g.DrawPath(outer, frame);
+            using (var inner = Theme.RoundRect(RectangleF.Inflate(ar, -2, -2), 3))
+            using (var hl = new Pen(Theme.Alpha(Theme.GoldBright, 110), 1f))
+                g.DrawPath(hl, inner);
         }
 
         /// <summary>Kapı kartları için düzensiz kenarlı balmumu mühür.</summary>

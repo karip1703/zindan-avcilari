@@ -120,6 +120,16 @@ namespace ZindanAvcilari
             mSet.DropDownItems.Add(miTakeover);
             mSet.DropDownItems.Add(new ToolStripSeparator());
             mSet.DropDownItems.Add(BuildSelectionColorMenu());
+            mSet.DropDownItems.Add("Kart resimleri klasörünü aç...", null, (s, e) =>
+            {
+                try
+                {
+                    Directory.CreateDirectory(CardArt.LooseFolder);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CardArt.LooseFolder) { UseShellExecute = true });
+                    Warn("Bu klasöre kart adıyla adlandırılmış .png/.jpg resimler koyup oyunu yeniden açarsan kartlarda görünür.\n(Örnek: dev-orumcek.png)");
+                }
+                catch (Exception ex) { Warn("Klasör açılamadı: " + ex.Message); }
+            });
             menu.Items.Add(mGame);
             menu.Items.Add(mSet);
             menu.Items.Add(new ToolStripMenuItem("Kurallar", null, (s, e) => Dialogs.ShowRules(this)));

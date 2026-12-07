@@ -16,6 +16,8 @@ Görsel Programlama dersi projesi olarak C# ve Windows Forms (.NET 8) ile yazıl
 
 İnternet bağlantısı yeterlidir. IP adresi, port açma ya da VPN gerekmez.
 Yeni sürüm çıktığında ana menüdeki **⟳ Güncelle** düğmesi parlar; basınca yeni exe indirilip program yeniden başlar.
+
+Oyun **Türkçe** ve **İngilizce** oynanabilir: ana menünün sağ altındaki **🌐** düğmesi veya oyunda *Ayarlar → Dil / Language*. Aynı odada her oyuncu kendi dilini seçebilir. (English is supported: use the 🌐 button in the main menu.)
 İnternetsiz oynamak için **Tek Bilgisayar** modu da var (bilgisayara karşı ya da aynı bilgisayarda sırayla).
 
 ## 🌐 Online oyun nasıl çalışıyor?

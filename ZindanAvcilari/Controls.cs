@@ -23,7 +23,7 @@ namespace ZindanAvcilari
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                      ControlStyles.SupportsTransparentBackColor | ControlStyles.StandardDoubleClick, true);
             BackColor = Color.Transparent;
-            Tip.SetToolTip(this, $"{c.Name}  [{Names.KindName(c.Kind)}]\n\n{c.Describe()}");
+            Tip.SetToolTip(this, $"{c.Title}  [{Names.KindName(c.Kind)}]\n\n{c.Describe()}");
         }
 
         /// <summary>Kart türünün rengi (Theme'den).</summary>
@@ -33,8 +33,8 @@ namespace ZindanAvcilari
 
         private string HeaderText() => Card.Kind switch
         {
-            CardKind.Monster => Card.Undead ? "CANAVAR · ÖLÜ" : "CANAVAR",
-            CardKind.Item => Names.SlotName(Card.Slot).ToUpper() + (Card.Big ? " · BÜYÜK" : ""),
+            CardKind.Monster => Card.Undead ? L.T("CANAVAR · ÖLÜ", "MONSTER · UNDEAD") : L.T("CANAVAR", "MONSTER"),
+            CardKind.Item => Names.SlotName(Card.Slot).ToUpper() + (Card.Big ? L.T(" · BÜYÜK", " · BIG") : ""),
             _ => Names.KindName(Card.Kind).ToUpper()
         };
 
@@ -54,9 +54,9 @@ namespace ZindanAvcilari
 
         private string FooterText() => Card.Kind switch
         {
-            CardKind.Monster => $"Hazine: {Card.Treasures}" + (Card.LevelsGained > 1 ? $" · {Card.LevelsGained} Sv" : ""),
-            CardKind.Item or CardKind.OneShot => Card.Gold > 0 ? $"{Card.Gold} Altın" : "Değersiz",
-            CardKind.Enhancer => $"Hazine {Card.TreasureMod:+0;-0;0}",
+            CardKind.Monster => L.T($"Hazine: {Card.Treasures}", $"Treasure: {Card.Treasures}") + (Card.LevelsGained > 1 ? L.T($" · {Card.LevelsGained} Sv", $" · {Card.LevelsGained} Lv") : ""),
+            CardKind.Item or CardKind.OneShot => Card.Gold > 0 ? L.T($"{Card.Gold} Altın", $"{Card.Gold} Gold") : L.T("Değersiz", "Worthless"),
+            CardKind.Enhancer => L.T($"Hazine {Card.TreasureMod:+0;-0;0}", $"Treasure {Card.TreasureMod:+0;-0;0}"),
             _ => ""
         };
 
@@ -110,15 +110,15 @@ namespace ZindanAvcilari
                 const TextFormatFlags nameFlags = TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
                 int baseNameH = (int)(h * 0.13);
                 var nameFont = Theme.Serif(8f);
-                var sz = TextRenderer.MeasureText(g, Card.Name, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
+                var sz = TextRenderer.MeasureText(g, Card.Title, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
                 if (sz.Height > baseNameH)
                 {
                     nameFont = Theme.Serif(7f);
-                    sz = TextRenderer.MeasureText(g, Card.Name, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
+                    sz = TextRenderer.MeasureText(g, Card.Title, nameFont, new Size(r.Width - 10, int.MaxValue), nameFlags);
                 }
                 int nameH = Math.Max(baseNameH, Math.Min(sz.Height + 2, baseNameH * 2));
                 var nr = new Rectangle(r.X + 5, r.Y + 21, r.Width - 10, nameH);
-                TextRenderer.DrawText(g, Card.Name, nameFont, nr, Theme.Ink, nameFlags);
+                TextRenderer.DrawText(g, Card.Title, nameFont, nr, Theme.Ink, nameFlags);
                 var ar = new Rectangle(r.X + 7, nr.Bottom + 1, r.Width - 14, (int)(h * 0.32) - (nameH - baseNameH));
                 DrawArtFrame(g, ar);
                 if (big != null)
@@ -132,7 +132,7 @@ namespace ZindanAvcilari
             else
             {
                 var nr = new Rectangle(r.X + 5, r.Y + 22, r.Width - 10, (int)(h * 0.18));
-                TextRenderer.DrawText(g, Card.Name, Theme.Serif(8f), nr, Theme.Ink,
+                TextRenderer.DrawText(g, Card.Title, Theme.Serif(8f), nr, Theme.Ink,
                     TextFormatFlags.WordBreak | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
                 // mühür / madalyon
@@ -155,7 +155,7 @@ namespace ZindanAvcilari
                 var tr = new Rectangle(r.X, r.Y + r.Height / 2 - 12, r.Width, 24);
                 using (var tb = new SolidBrush(Theme.Alpha(Theme.StoneDark, 220))) g.FillRectangle(tb, tr);
                 using (var tl = new Pen(Theme.GoldDark)) { g.DrawLine(tl, tr.Left, tr.Top, tr.Right, tr.Top); g.DrawLine(tl, tr.Left, tr.Bottom, tr.Right, tr.Bottom); }
-                TextRenderer.DrawText(g, "TAŞINIYOR", Theme.Serif(8f), tr, Theme.Text,
+                TextRenderer.DrawText(g, L.T("TAŞINIYOR", "CARRIED"), Theme.Serif(8f), tr, Theme.Text,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
 
@@ -344,17 +344,17 @@ namespace ZindanAvcilari
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, Player.Level.ToString(), Theme.Serif(18f), lvIn, Theme.Ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, "Seviye", Theme.Body(7.5f), new Rectangle(lv.X - 6, lv.Bottom + 1, 60, 14), Theme.TextDim, TextFormatFlags.HorizontalCenter);
+            TextRenderer.DrawText(g, L.T("Seviye", "Level"), Theme.Body(7.5f), new Rectangle(lv.X - 6, lv.Bottom + 1, 60, 14), Theme.TextDim, TextFormatFlags.HorizontalCenter);
 
             var textColor = dead ? Theme.TextDim : Theme.Text;
             string name = (dead ? "☠ " : "") + Player.Name + (Player.IsAI ? "  🤖" : "");
             TextRenderer.DrawText(g, name, Theme.Serif(10.5f), new Rectangle(r.X + 10, r.Y + 6, r.Width - 74, 20), dead ? Theme.TextDim : IsCurrent ? Theme.GoldBright : Theme.Text, TextFormatFlags.EndEllipsis);
-            string rc = $"{(Player.RaceCard?.Name ?? "İnsan")} · {(Player.ClassCard?.Name ?? "Sınıfsız")}";
+            string rc = $"{(Player.RaceCard?.Title ?? Names.RaceName(RaceType.None))} · {(Player.ClassCard?.Title ?? Names.ClassName(ClassType.None))}";
             TextRenderer.DrawText(g, rc, Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 27, r.Width - 74, 16), Theme.TextDim);
-            TextRenderer.DrawText(g, $"⚔ Güç: {Power}   🏃 +{Player.FleeBonusTotal}", Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 44, r.Width - 74, 16), textColor);
-            TextRenderer.DrawText(g, $"🂠 El: {Player.Hand.Count}   🛡 Eşya: {Player.Carried.Count}", Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 61, r.Width - 74, 16), textColor);
+            TextRenderer.DrawText(g, L.T($"⚔ Güç: {Power}   🏃 +{Player.FleeBonusTotal}", $"⚔ Str: {Power}   🏃 +{Player.FleeBonusTotal}"), Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 44, r.Width - 74, 16), textColor);
+            TextRenderer.DrawText(g, L.T($"🂠 El: {Player.Hand.Count}   🛡 Eşya: {Player.Carried.Count}", $"🂠 Hand: {Player.Hand.Count}   🛡 Items: {Player.Carried.Count}"), Theme.Body(8f), new Rectangle(r.X + 10, r.Y + 61, r.Width - 74, 16), textColor);
             if (Player.NextCombatPenalty > 0)
-                TextRenderer.DrawText(g, $"Lanet -{Player.NextCombatPenalty}", Theme.Body(7.5f, FontStyle.Bold), new Rectangle(r.Right - 70, r.Bottom - 16, 64, 14), Theme.Curse, TextFormatFlags.HorizontalCenter);
+                TextRenderer.DrawText(g, L.T($"Lanet -{Player.NextCombatPenalty}", $"Curse -{Player.NextCombatPenalty}"), Theme.Body(7.5f, FontStyle.Bold), new Rectangle(r.Right - 70, r.Bottom - 16, 64, 14), Theme.Curse, TextFormatFlags.HorizontalCenter);
         }
     }
 

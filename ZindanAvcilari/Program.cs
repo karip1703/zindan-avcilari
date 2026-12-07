@@ -25,9 +25,10 @@ namespace ZindanAvcilari
     {
         public AppFlow() => ShowMenu();
 
-        private void ShowMenu()
+        private void ShowMenu(Point? at = null)
         {
             var menu = new StartForm();
+            if (at is Point pt) { menu.StartPosition = FormStartPosition.Manual; menu.Location = pt; }
             bool launched = false;
             menu.Launched += launch =>
             {
@@ -37,8 +38,11 @@ namespace ZindanAvcilari
             };
             menu.FormClosed += (s, e) =>
             {
+                var where = menu.Location;
+                bool relaunch = menu.Relaunch;
                 menu.Dispose();
-                if (!launched) ExitThread();
+                if (relaunch) ShowMenu(where);         // dil değişti: menü yeni dille açılır
+                else if (!launched) ExitThread();
             };
             menu.Show();
         }

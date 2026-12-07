@@ -28,13 +28,13 @@ namespace ZindanAvcilari
             void R(RaceType r, string text, int copies)
             {
                 for (int i = 0; i < copies; i++)
-                    l.Add(new Card { Kind = CardKind.Race, Name = Names.RaceName(r), RaceValue = r, Text = text });
+                    l.Add(new Card { Kind = CardKind.Race, Name = Names.RaceName(r, false), RaceValue = r, Text = text });
             }
 
             void K(ClassType c, string text, int copies)
             {
                 for (int i = 0; i < copies; i++)
-                    l.Add(new Card { Kind = CardKind.Class, Name = Names.ClassName(c), ClassValue = c, Text = text });
+                    l.Add(new Card { Kind = CardKind.Class, Name = Names.ClassName(c, false), ClassValue = c, Text = text });
             }
 
             void E(string name, int bonus, int trMod, int copies = 1)

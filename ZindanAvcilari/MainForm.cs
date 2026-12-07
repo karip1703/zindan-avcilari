@@ -25,6 +25,7 @@ namespace ZindanAvcilari
         private string answeredHelpKey;
         private DateTime lastBroadcast;
         private readonly HashSet<Card> selected = new();
+        private readonly List<string> logLines = new();   // dil değişince günlüğü yeniden yazmak için (iki dilli ham satırlar)
         private bool busy, gameOverShown, syncingCombo, helpDialogOpen;
         private readonly List<(string name, bool ai)> autoStart;
         private readonly Launch launch;
@@ -53,13 +54,15 @@ namespace ZindanAvcilari
         public MainForm(List<(string name, bool ai)> autoStart = null)
         {
             this.autoStart = autoStart;
-            Text = "Zindan Avcıları — Kart Oyunu";
+            Text = L.T("Zindan Avcıları — Kart Oyunu", "Dungeon Hunters — Card Game");
             Size = new Size(1460, 940);
             MinimumSize = new Size(1200, 800);
             StartPosition = FormStartPosition.CenterScreen;
             Font = Theme.Body(9f);
             DoubleBuffered = true;
             BuildUi();
+            L.Changed += OnLanguageChanged;
+            FormClosed += (s, e) => L.Changed -= OnLanguageChanged;
             aiTimer.Tick += AiTick;
             KeyPreview = true;
             KeyDown += (s, e) =>
@@ -101,38 +104,39 @@ namespace ZindanAvcilari
         {
             // --- Menü
             var menu = new MenuStrip { Renderer = new DungeonMenuRenderer(), ForeColor = Theme.Text, Font = Theme.Body(9f) };
-            var mGame = new ToolStripMenuItem("Oyun");
-            mGame.DropDownItems.Add("Ana Menüye Dön", null, (s, e) => BackToMenu(false));
-            miCode = new ToolStripMenuItem("Oda kodunu kopyala", null, (s, e) => { if (session != null) { Clipboard.SetText(session.Code); Warn($"Oda kodu kopyalandı: {session.Code}"); } });
+            var mGame = new ToolStripMenuItem(L.T("Oyun", "Game"));
+            mGame.DropDownItems.Add(L.T("Ana Menüye Dön", "Back to Main Menu"), null, (s, e) => BackToMenu(false));
+            miCode = new ToolStripMenuItem(L.T("Oda kodunu kopyala", "Copy room code"), null, (s, e) => { if (session != null) { Clipboard.SetText(session.Code); Warn(L.T($"Oda kodu kopyalandı: {session.Code}", $"Room code copied: {session.Code}")); } });
             mGame.DropDownItems.Add(miCode);
-            mGame.DropDownItems.Add("Nasıl Oynanır?", null, (s, e) => Dialogs.ShowRules(this));
+            mGame.DropDownItems.Add(L.T("Nasıl Oynanır?", "How to Play"), null, (s, e) => Dialogs.ShowRules(this));
             mGame.DropDownItems.Add(new ToolStripSeparator());
-            mGame.DropDownItems.Add("Çıkış", null, (s, e) => Close());
-            var mSet = new ToolStripMenuItem("Ayarlar");
-            miPause = new ToolStripMenuItem("Bilgisayar savaşlarında müdahale için bekle") { CheckOnClick = true, Checked = true };
+            mGame.DropDownItems.Add(L.T("Çıkış", "Exit"), null, (s, e) => Close());
+            var mSet = new ToolStripMenuItem(L.T("Ayarlar", "Settings"));
+            miPause = new ToolStripMenuItem(L.T("Bilgisayar savaşlarında müdahale için bekle", "Wait for interference in computer fights")) { CheckOnClick = true, Checked = true };
             miPause.CheckedChanged += (s, e) => { if (game != null && mode != Mode.Client) game.PauseForHumans = miPause.Checked; };
             mSet.DropDownItems.Add(miPause);
-            var mSpeed = new ToolStripMenuItem("Bilgisayar hızı");
-            foreach (var (name, ms) in new[] { ("Yavaş", 1600), ("Normal", 900), ("Hızlı", 350) })
+            var mSpeed = new ToolStripMenuItem(L.T("Bilgisayar hızı", "Computer speed"));
+            foreach (var (name, ms) in new[] { (L.T("Yavaş", "Slow"), 1600), ("Normal", 900), (L.T("Hızlı", "Fast"), 350) })
                 mSpeed.DropDownItems.Add(name, null, (s, e) => aiTimer.Interval = ms);
             mSet.DropDownItems.Add(mSpeed);
-            miTakeover = new ToolStripMenuItem("Bir oyuncuyu bilgisayara devret...", null, (s, e) => TakeOver());
+            miTakeover = new ToolStripMenuItem(L.T("Bir oyuncuyu bilgisayara devret...", "Hand a player over to the computer..."), null, (s, e) => TakeOver());
             mSet.DropDownItems.Add(miTakeover);
             mSet.DropDownItems.Add(new ToolStripSeparator());
             mSet.DropDownItems.Add(BuildSelectionColorMenu());
-            mSet.DropDownItems.Add("Kart resimleri klasörünü aç...", null, (s, e) =>
+            mSet.DropDownItems.Add(BuildLanguageMenu());
+            mSet.DropDownItems.Add(L.T("Kart resimleri klasörünü aç...", "Open card images folder..."), null, (s, e) =>
             {
                 try
                 {
                     Directory.CreateDirectory(CardArt.LooseFolder);
                     System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(CardArt.LooseFolder) { UseShellExecute = true });
-                    Warn("Bu klasöre kart adıyla adlandırılmış .png/.jpg resimler koyup oyunu yeniden açarsan kartlarda görünür.\n(Örnek: dev-orumcek.png)");
+                    Warn(L.T("Bu klasöre kart adıyla adlandırılmış .png/.jpg resimler koyup oyunu yeniden açarsan kartlarda görünür.\n(Örnek: dev-orumcek.png)", "Put .png/.jpg images named after the cards (Turkish names) in this folder and restart the game to see them on the cards.\n(Example: dev-orumcek.png)"));
                 }
-                catch (Exception ex) { Warn("Klasör açılamadı: " + ex.Message); }
+                catch (Exception ex) { Warn(L.T("Klasör açılamadı: ", "Couldn't open the folder: ") + ex.Message); }
             });
             menu.Items.Add(mGame);
             menu.Items.Add(mSet);
-            menu.Items.Add(new ToolStripMenuItem("Kurallar", null, (s, e) => Dialogs.ShowRules(this)));
+            menu.Items.Add(new ToolStripMenuItem(L.T("Kurallar", "Rules"), null, (s, e) => Dialogs.ShowRules(this)));
             lblNet = new Label { AutoSize = true, ForeColor = Theme.GoldBright, Font = Theme.Serif(9.5f), BackColor = Color.Transparent };
             menu.Items.Add(new ToolStripControlHost(lblNet) { Alignment = ToolStripItemAlignment.Right });
 
@@ -152,22 +156,22 @@ namespace ZindanAvcilari
             mid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 380));
 
             var left = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(6, 0, 0, 0), BackColor = Color.Transparent };
-            btnKick = MakeButton("🚪 Kapıyı Tekmele", Theme.AccentDoor, (s, e) => Act(new Intent { A = "kick" }));
-            btnTrouble = MakeButton("👹 Bela Ara", Theme.AccentDanger, (s, e) => LookForTrouble());
-            btnLoot = MakeButton("💰 Odayı Yağmala", Theme.AccentGold, (s, e) => Act(new Intent { A = "loot" }));
-            btnEnd = MakeButton("⏭ Turu Bitir", Theme.AccentTurn, (s, e) => Act(new Intent { A = "end" }));
-            btnPlay = MakeButton("▶ Seçili Kartı Oyna", Theme.AccentPlay, (s, e) => PlaySelected());
-            btnSell = MakeButton("🪙 Seçilenleri Sat", Theme.AccentGold, (s, e) => SellSelected());
-            btnDonate = MakeButton("🎁 Seçilenleri Bağışla", Theme.AccentDonate, (s, e) => DonateSelected());
-            btnDiscard = MakeButton("🗑 Seçilenleri At", Theme.AccentDiscard, (s, e) => DiscardSelected());
-            btnAbility = MakeButton("✨ Yetenek Kullan", Theme.AccentMagic, (s, e) => UseAbility());
+            btnKick = MakeButton(L.T("🚪 Kapıyı Tekmele", "🚪 Kick Open Door"), Theme.AccentDoor, (s, e) => Act(new Intent { A = "kick" }));
+            btnTrouble = MakeButton(L.T("👹 Bela Ara", "👹 Look for Trouble"), Theme.AccentDanger, (s, e) => LookForTrouble());
+            btnLoot = MakeButton(L.T("💰 Odayı Yağmala", "💰 Loot the Room"), Theme.AccentGold, (s, e) => Act(new Intent { A = "loot" }));
+            btnEnd = MakeButton(L.T("⏭ Turu Bitir", "⏭ End Turn"), Theme.AccentTurn, (s, e) => Act(new Intent { A = "end" }));
+            btnPlay = MakeButton(L.T("▶ Seçili Kartı Oyna", "▶ Play Selected Card"), Theme.AccentPlay, (s, e) => PlaySelected());
+            btnSell = MakeButton(L.T("🪙 Seçilenleri Sat", "🪙 Sell Selected"), Theme.AccentGold, (s, e) => SellSelected());
+            btnDonate = MakeButton(L.T("🎁 Seçilenleri Bağışla", "🎁 Donate Selected"), Theme.AccentDonate, (s, e) => DonateSelected());
+            btnDiscard = MakeButton(L.T("🗑 Seçilenleri At", "🗑 Discard Selected"), Theme.AccentDiscard, (s, e) => DiscardSelected());
+            btnAbility = MakeButton(L.T("✨ Yetenek Kullan", "✨ Use Ability"), Theme.AccentMagic, (s, e) => UseAbility());
             dice = new DiceControl { Margin = new Padding(20, 0, 3, 0) };
             lblDice = new Label { AutoSize = false, Width = 150, Height = 60, ForeColor = Theme.Text, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Serif(9.5f) };
             lblDeck = new Label { AutoSize = false, Width = 140, Height = 60, ForeColor = Theme.TextDim, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Body(9f) };
             left.Controls.AddRange(new Control[]
             {
-                Header("SIRA HAMLELERİ"), btnKick, btnTrouble, btnLoot, btnEnd,
-                Header("KART HAMLELERİ"), btnPlay, btnSell, btnDonate, btnDiscard, btnAbility
+                Header(L.T("SIRA HAMLELERİ", "TURN ACTIONS")), btnKick, btnTrouble, btnLoot, btnEnd,
+                Header(L.T("KART HAMLELERİ", "CARD ACTIONS")), btnPlay, btnSell, btnDonate, btnDiscard, btnAbility
             });
             mid.Controls.Add(left, 0, 0);
 
@@ -176,8 +180,8 @@ namespace ZindanAvcilari
             lblPower = new Label { Dock = DockStyle.Top, Height = 34, ForeColor = Theme.Gold, BackColor = Color.Transparent, Font = Theme.Serif(13.5f), TextAlign = ContentAlignment.MiddleLeft };
             flowMonsters = new StoneFlowPanel(Surface.Floor) { Dock = DockStyle.Fill, AutoScroll = true };
             var combatButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 68, Padding = new Padding(0, 2, 0, 0), WrapContents = false, BackColor = Color.Transparent };
-            btnHelp = MakeButton("🤝 Yardım İste", Theme.AccentTurn, (s, e) => AskHelp());
-            btnResolve = MakeButton("⚔ Savaşı Bitir", Theme.AccentDanger, (s, e) => ResolveCombat());
+            btnHelp = MakeButton(L.T("🤝 Yardım İste", "🤝 Ask for Help"), Theme.AccentTurn, (s, e) => AskHelp());
+            btnResolve = MakeButton(L.T("⚔ Savaşı Bitir", "⚔ Resolve Combat"), Theme.AccentDanger, (s, e) => ResolveCombat());
             btnHelp.Margin = btnResolve.Margin = new Padding(3, 16, 3, 3);
             combatButtons.Controls.AddRange(new Control[] { btnHelp, btnResolve, dice, lblDice, lblDeck });
             center.Controls.Add(flowMonsters);
@@ -195,7 +199,7 @@ namespace ZindanAvcilari
             var logFrame = new Panel { Dock = DockStyle.Fill, Padding = new Padding(2), BackColor = Theme.GoldDark };
             logFrame.Controls.Add(rtbLog);
             right.Controls.Add(logFrame);
-            right.Controls.Add(new OrnateHeader { Text = "📜 Oyun Günlüğü", Dock = DockStyle.Top, Height = 28 });
+            right.Controls.Add(new OrnateHeader { Text = L.T("📜 Oyun Günlüğü", "📜 Game Log"), Dock = DockStyle.Top, Height = 28 });
             mid.Controls.Add(right, 2, 0);
             root.Controls.Add(mid, 0, 1);
 
@@ -206,7 +210,7 @@ namespace ZindanAvcilari
 
             var handPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent, Margin = new Padding(4, 0, 2, 4) };
             var handTop = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(4, 2, 0, 0), BackColor = Color.Transparent, WrapContents = false };
-            lblHandTitle = new OrnateHeader { Text = "🂠 Kartları gösterilen oyuncu:", AutoSize = true, MinimumSize = new Size(10, 28), Padding = new Padding(0, 0, 8, 0), Margin = new Padding(0, 0, 4, 0) };
+            lblHandTitle = new OrnateHeader { Text = L.T("🂠 Kartları gösterilen oyuncu:", "🂠 Showing cards of:"), AutoSize = true, MinimumSize = new Size(10, 28), Padding = new Padding(0, 0, 8, 0), Margin = new Padding(0, 0, 4, 0) };
             handTop.Controls.Add(lblHandTitle);
             cmbViewer = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170, Margin = new Padding(3, 3, 3, 0) };
             cmbViewer.SelectedIndexChanged += (s, e) =>
@@ -218,7 +222,7 @@ namespace ZindanAvcilari
                 RefreshAll();
             };
             handTop.Controls.Add(cmbViewer);
-            handTop.Controls.Add(new Label { Text = "(tek tık: seç · çift tık: oyna)", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8, 7, 0, 0) });
+            handTop.Controls.Add(new Label { Text = L.T("(tek tık: seç · çift tık: oyna)", "(click: select · double-click: play)"), AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8, 7, 0, 0) });
             flowHand = new StoneFlowPanel(Surface.Panel) { Dock = DockStyle.Fill, AutoScroll = true };
             handPanel.Controls.Add(flowHand);
             handPanel.Controls.Add(handTop);
@@ -264,6 +268,7 @@ namespace ZindanAvcilari
         {
             aiTimer.Stop();
             rtbLog.Clear();
+            logLines.Clear();
             viewerIndex = myIndex = frontIndex = lastCurrentIndex = targetMonsterIndex = -1;
             lastSeq = 0;
             answeredHelpKey = null;
@@ -340,19 +345,20 @@ namespace ZindanAvcilari
             miCode.Visible = mode != Mode.Local;
             miTakeover.Visible = mode == Mode.Host;
             miPause.Enabled = mode != Mode.Client;
-            Text = "Zindan Avcıları — " + (mode == Mode.Local ? "Tek Bilgisayar" : $"Online Oda {session.Code}" + (mode == Mode.Host ? " (kurucu)" : ""));
+            Text = L.T("Zindan Avcıları — ", "Dungeon Hunters — ") + (mode == Mode.Local ? L.T("Tek Bilgisayar", "Single Computer")
+                : L.T($"Online Oda {session.Code}", $"Online Room {session.Code}") + (mode == Mode.Host ? L.T(" (kurucu)", " (host)") : ""));
             lblNet.Text = NetLabel();
         }
 
         /// <summary>Menü çubuğunun sağındaki yazı: zindan, hedef seviye ve oda kodu.</summary>
         private string NetLabel() =>
-            $"{GameSettings.Icon(game.Settings.Difficulty)} {game.Settings.Name()} · Hedef {game.WinLevel}. seviye   " +
-            (mode == Mode.Local ? "" : $"🌐 Oda: {session.Code}   ");
+            $"{GameSettings.Icon(game.Settings.Difficulty)} {game.Settings.Name()} · {L.T($"Hedef {game.WinLevel}. seviye", $"Goal: level {game.WinLevel}")}   " +
+            (mode == Mode.Local ? "" : $"🌐 {L.T("Oda", "Room")}: {session.Code}   ");
 
         private bool ConfirmLeave() =>
             game == null || game.Phase == Phase.GameOver || mode == Mode.Local ||
-            DungeonMessage.Ask(this, mode == Mode.Host ? "Odayı kapatırsan oyun herkes için biter. Emin misin?" : "Oyundan ayrılırsan yerine bilgisayar oynar. Emin misin?",
-                "Oyundan Çık", MessageKind.Warning, "Ayrıl", "Kal");
+            DungeonMessage.Ask(this, mode == Mode.Host ? L.T("Odayı kapatırsan oyun herkes için biter. Emin misin?", "If you close the room, the game ends for everyone. Are you sure?") : L.T("Oyundan ayrılırsan yerine bilgisayar oynar. Emin misin?", "If you leave, the computer takes your seat. Are you sure?"),
+                L.T("Oyundan Çık", "Leave Game"), MessageKind.Warning, L.T("Ayrıl", "Leave"), L.T("Kal", "Stay"));
 
         private void LeaveSession()
         {
@@ -363,7 +369,7 @@ namespace ZindanAvcilari
                 session.Received -= OnNetMessage;
                 session.Lost -= OnNetLost;
                 if (game?.Phase != Phase.GameOver)
-                    session.Send(new NetMessage { T = "bye", Text = mode == Mode.Host ? "Odayı kuran oyuncu oyunu kapattı." : null });
+                    session.Send(new NetMessage { T = "bye", Text = mode == Mode.Host ? L.B("Odayı kuran oyuncu oyunu kapattı.", "The host closed the game.") : null });
                 Thread.Sleep(150); // son mesajın gitmesi için kısa bekleme
             }
             catch { }
@@ -399,18 +405,18 @@ namespace ZindanAvcilari
                         seat ??= game.Players.FirstOrDefault(p => p.Name == m.Name && p.ClientId != session.ClientId && (!p.IsAI || p.ClientId != null));
                         if (seat == null)
                         {
-                            session.Send(new NetMessage { T = "notice", To = m.From, Text = "Oyun başladı; bu odada senin için koltuk yok." });
+                            session.Send(new NetMessage { T = "notice", To = m.From, Text = L.B("Oyun başladı; bu odada senin için koltuk yok.", "The game has started; there is no seat for you in this room.") });
                             return;
                         }
                         seat.ClientId = m.From;
-                        if (seat.IsAI) { seat.IsAI = false; game.Log($"{seat.Name} geri döndü ve koltuğunu aldı."); }
-                        else game.Log($"{seat.Name} bağlandı.");
+                        if (seat.IsAI) { seat.IsAI = false; game.Log(L.B($"{seat.Name} geri döndü ve koltuğunu aldı.", $"{seat.Name} is back and takes their seat.")); }
+                        else game.Log(L.B($"{seat.Name} bağlandı.", $"{seat.Name} connected."));
                         AfterChange();
                         break;
                     case "bye":
                         if (seat == null || seat.IsAI) return;
                         seat.IsAI = true;
-                        game.Log($"{seat.Name} oyundan ayrıldı; yerine bilgisayar oynayacak. (Aynı adla tekrar katılırsa koltuğunu geri alır.)");
+                        game.Log(L.B($"{seat.Name} oyundan ayrıldı; yerine bilgisayar oynayacak. (Aynı adla tekrar katılırsa koltuğunu geri alır.)", $"{seat.Name} left the game; the computer will play for them. (Rejoining with the same name takes the seat back.)"));
                         AfterChange();
                         break;
                 }
@@ -459,7 +465,7 @@ namespace ZindanAvcilari
         private async void OnNetLost(string reason)
         {
             if (session == null) return;
-            lblNet.Text = "⚠ Bağlantı koptu, yeniden bağlanılıyor...";
+            lblNet.Text = L.T("⚠ Bağlantı koptu, yeniden bağlanılıyor...", "⚠ Connection lost, reconnecting...");
             var old = session;
             old.Received -= OnNetMessage;
             old.Lost -= OnNetLost;
@@ -482,9 +488,9 @@ namespace ZindanAvcilari
             }
             if (session == old)
             {
-                lblNet.Text = "⚠ Bağlantı yok";
-                if (DungeonMessage.Ask(this, "Sunucu bağlantısı koptu ve yeniden kurulamadı.\n" + reason + "\n\nAna menüye dönülsün mü?",
-                        "Bağlantı Koptu", MessageKind.Error, "Ana Menü", "Burada Kal"))
+                lblNet.Text = L.T("⚠ Bağlantı yok", "⚠ No connection");
+                if (DungeonMessage.Ask(this, L.T("Sunucu bağlantısı koptu ve yeniden kurulamadı.\n", "The server connection was lost and couldn't be restored.\n") + L.Pick(reason) + L.T("\n\nAna menüye dönülsün mü?", "\n\nReturn to the main menu?"),
+                        L.T("Bağlantı Koptu", "Connection Lost"), MessageKind.Error, L.T("Ana Menü", "Main Menu"), L.T("Burada Kal", "Stay Here")))
                     BackToMenu(true);
             }
         }
@@ -537,13 +543,21 @@ namespace ZindanAvcilari
             CheckGameOver();
         }
 
-        private void AppendLog(string s)
+        private void AppendLog(string raw)
         {
+            logLines.Add(raw);
+            WriteLog(raw);
+        }
+
+        /// <summary>Günlüğe bir satır yazar (iki dilli satırın o anki dildeki hali).</summary>
+        private void WriteLog(string raw)
+        {
+            string s = L.Pick(raw) ?? "";
             rtbLog.SelectionStart = rtbLog.TextLength;
             rtbLog.SelectionColor = s.StartsWith("────") ? Theme.LogTurn
                 : s.StartsWith("⚔") ? Theme.LogCombat
                 : s.StartsWith("★") || s.StartsWith("🏆") ? Theme.LogWin
-                : s.StartsWith("☠") || s.StartsWith("✖") || s.StartsWith("Kötü") ? Theme.LogDeath
+                : s.StartsWith("☠") || s.StartsWith("✖") || s.StartsWith("Kötü") || s.StartsWith("Bad Stuff") ? Theme.LogDeath
                 : Theme.Ink;
             rtbLog.SelectionFont = s.StartsWith("────") || s.StartsWith("🏆") ? Theme.Body(9f, FontStyle.Bold) : Theme.Body(9f);
             rtbLog.AppendText(s + Environment.NewLine);
@@ -553,28 +567,28 @@ namespace ZindanAvcilari
         private void ShowDice(string name, int roll, int total, bool esc)
         {
             dice.Roll(roll, esc);
-            lblDice.Text = $"{name}: {roll} → {total}\n{(esc ? "KAÇTI!" : "YAKALANDI!")}";
+            lblDice.Text = $"{name}: {roll} → {total}\n{(esc ? L.T("KAÇTI!", "ESCAPED!") : L.T("YAKALANDI!", "CAUGHT!"))}";
         }
 
-        private void Warn(string msg) => DungeonMessage.Show(this, msg, "Zindan Avcıları", MessageKind.Info);
+        private void Warn(string msg) => DungeonMessage.Show(this, L.Pick(msg), L.T("Zindan Avcıları", "Dungeon Hunters"), MessageKind.Info);
 
         private void CheckGameOver()
         {
             if (game?.Phase != Phase.GameOver || gameOverShown || game.Winner == null) return;
             gameOverShown = true;
             aiTimer.Stop();
-            if (DungeonMessage.Ask(this, $"{game.Winner.Name} {game.WinLevel}. seviyeye ulaştı ve oyunu kazandı!\n\nAna menüye dönüp yeni bir oyun başlatabilirsin.",
-                    "Oyun Bitti", MessageKind.Victory, "Ana Menü", "Masada Kal"))
+            if (DungeonMessage.Ask(this, L.T($"{game.Winner.Name} {game.WinLevel}. seviyeye ulaştı ve oyunu kazandı!\n\nAna menüye dönüp yeni bir oyun başlatabilirsin.", $"{game.Winner.Name} reached level {game.WinLevel} and won the game!\n\nGo back to the main menu to start a new game."),
+                    L.T("Oyun Bitti", "Game Over"), MessageKind.Victory, L.T("Ana Menü", "Main Menu"), L.T("Masada Kal", "Stay at the Table")))
                 BeginInvoke(() => BackToMenu(true));
         }
 
         private void TakeOver()
         {
             if (mode != Mode.Host || game == null) return;
-            var p = Dialogs.Pick(this, "Hangi oyuncunun yerine bilgisayar oynasın?", game.Players.Where(x => !x.IsAI && x.ClientId != session.ClientId), x => x.Name);
+            var p = Dialogs.Pick(this, L.T("Hangi oyuncunun yerine bilgisayar oynasın?", "Which player should the computer take over?"), game.Players.Where(x => !x.IsAI && x.ClientId != session.ClientId), x => x.Name);
             if (p == null) return;
             p.IsAI = true;
-            game.Log($"{p.Name} bilgisayara devredildi. (Aynı adla tekrar katılırsa koltuğunu geri alır.)");
+            game.Log(L.B($"{p.Name} bilgisayara devredildi. (Aynı adla tekrar katılırsa koltuğunu geri alır.)", $"{p.Name} was handed over to the computer. (Rejoining with the same name takes the seat back.)"));
             AfterChange();
         }
 
@@ -593,7 +607,7 @@ namespace ZindanAvcilari
             var v = Viewer;
             var sel = SelectedHand().Where(c => c.Kind == CardKind.Monster).ToList();
             Card m = sel.Count == 1 ? sel[0]
-                : Dialogs.Pick(this, "Hangi canavarla savaşacaksın?", v.Hand.Where(c => c.Kind == CardKind.Monster), c => $"{c.Name} (seviye {c.Level})");
+                : Dialogs.Pick(this, L.T("Hangi canavarla savaşacaksın?", "Which monster will you fight?"), v.Hand.Where(c => c.Kind == CardKind.Monster), c => L.T($"{c.Name} (seviye {c.Level})", $"{c.NameEn} (level {c.Level})"));
             if (m == null) return;
             selected.Clear();
             Act(new Intent { A = "trouble", Card = m.Id });
@@ -602,7 +616,7 @@ namespace ZindanAvcilari
         private void PlaySelected()
         {
             var sel = SelectedHand();
-            if (sel.Count != 1) { Warn("Oynamak için elinden tek bir kart seç."); return; }
+            if (sel.Count != 1) { Warn(L.T("Oynamak için elinden tek bir kart seç.", "Select a single card from your hand to play.")); return; }
             PlayCard(sel[0]);
         }
 
@@ -615,23 +629,23 @@ namespace ZindanAvcilari
             {
                 case CardKind.Curse:
                 {
-                    var t = Dialogs.Pick(this, $"'{c.Name}' lanetini kime oynuyorsun?", game.Players.Where(p => !p.Dead), p => $"{p.Name} (seviye {p.Level})");
+                    var t = Dialogs.Pick(this, L.T($"'{c.Name}' lanetini kime oynuyorsun?", $"Who do you curse with '{c.NameEn}'?"), game.Players.Where(p => !p.Dead), p => L.T($"{p.Name} (seviye {p.Level})", $"{p.Name} (level {p.Level})"));
                     if (t == null) return;
                     intent.Target = game.Players.IndexOf(t);
                     break;
                 }
                 case CardKind.LevelUp:
                 {
-                    var t = Dialogs.Pick(this, "Kim seviye atlasın?", game.Players.Where(p => !p.Dead), p => $"{p.Name} (seviye {p.Level})");
+                    var t = Dialogs.Pick(this, L.T("Kim seviye atlasın?", "Who goes up a level?"), game.Players.Where(p => !p.Dead), p => L.T($"{p.Name} (seviye {p.Level})", $"{p.Name} (level {p.Level})"));
                     if (t == null) return;
                     intent.Target = game.Players.IndexOf(t);
                     break;
                 }
                 case CardKind.WanderingMonster:
                 {
-                    if (game.Phase != Phase.Combat) { Warn("Bu kart sadece bir savaş sırasında oynanır."); return; }
-                    var extra = Dialogs.Pick(this, "Savaşa hangi canavarı ekliyorsun?", v.Hand.Where(x => x.Kind == CardKind.Monster), x => $"{x.Name} (seviye {x.Level})");
-                    if (extra == null) { Warn("Elinde eklenecek canavar yok."); return; }
+                    if (game.Phase != Phase.Combat) { Warn(L.T("Bu kart sadece bir savaş sırasında oynanır.", "This card can only be played during combat.")); return; }
+                    var extra = Dialogs.Pick(this, L.T("Savaşa hangi canavarı ekliyorsun?", "Which monster are you adding to the fight?"), v.Hand.Where(x => x.Kind == CardKind.Monster), x => L.T($"{x.Name} (seviye {x.Level})", $"{x.NameEn} (level {x.Level})"));
+                    if (extra == null) { Warn(L.T("Elinde eklenecek canavar yok.", "You have no monster to add.")); return; }
                     intent.Extra = extra.Id;
                     break;
                 }
@@ -640,7 +654,7 @@ namespace ZindanAvcilari
                     {
                         var monsters = game.Combat.Monsters;
                         var mon = targetMonsterIndex >= 0 && targetMonsterIndex < monsters.Count ? monsters[targetMonsterIndex]
-                            : Dialogs.Pick(this, "Hangi canavara?", monsters, m => $"{m.Card.Name} (güç {game.MonsterPower(m)})");
+                            : Dialogs.Pick(this, L.T("Hangi canavara?", "Which monster?"), monsters, m => L.T($"{m.Card.Name} (güç {game.MonsterPower(m)})", $"{m.Card.NameEn} (strength {game.MonsterPower(m)})"));
                         if (mon == null) return;
                         intent.Monster = monsters.IndexOf(mon);
                     }
@@ -653,13 +667,13 @@ namespace ZindanAvcilari
         private void SellSelected()
         {
             var sel = SelectedAll();
-            if (sel.Count == 0) { Warn("Satmak için elinden veya önünden eşya seç (birden fazla seçebilirsin)."); return; }
+            if (sel.Count == 0) { Warn(L.T("Satmak için elinden veya önünden eşya seç (birden fazla seçebilirsin).", "Select items from your hand or table to sell (you can select several).")); return; }
             int total = sel.Sum(c => c.Gold);
             var seller = Viewer;
             int gain = seller?.Race == RaceType.Goblin ? total * 3 / 2 : total;
             int purse = (seller?.Gold ?? 0) + gain;
-            if (!DungeonMessage.Ask(this, $"{sel.Count} kart, toplam {gain} altın.\nKesendeki altınla birlikte {purse} altın olacak (her 1000 altın = 1 seviye).\n\nSatılsın mı?", "Eşya Sat",
-                    MessageKind.Question, "Sat", "Vazgeç")) return;
+            if (!DungeonMessage.Ask(this, L.T($"{sel.Count} kart, toplam {gain} altın.\nKesendeki altınla birlikte {purse} altın olacak (her 1000 altın = 1 seviye).\n\nSatılsın mı?", $"{sel.Count} card(s), {gain} gold in total.\nWith your purse that makes {purse} gold (every 1000 gold = 1 level).\n\nSell them?"), L.T("Eşya Sat", "Sell Items"),
+                    MessageKind.Question, L.T("Sat", "Sell"), L.T("Vazgeç", "Cancel"))) return;
             selected.Clear();
             Act(new Intent { A = "sell", Cards = sel.Select(c => c.Id).ToList() });
         }
@@ -667,10 +681,10 @@ namespace ZindanAvcilari
         private void DiscardSelected()
         {
             var sel = SelectedAll();
-            if (sel.Count == 0) { Warn("Atmak için elinden veya önünden kart seç (birden fazla seçebilirsin)."); return; }
-            string names = string.Join(", ", sel.Take(5).Select(c => c.Name)) + (sel.Count > 5 ? $" ve {sel.Count - 5} kart daha" : "");
-            if (!DungeonMessage.Ask(this, $"{sel.Count} kart atılacak:\n{names}\n\nAtılan kartlar ıskartaya gider, geri alınamaz. Emin misin?",
-                    "Kartları At", MessageKind.Warning, "At", "Vazgeç")) return;
+            if (sel.Count == 0) { Warn(L.T("Atmak için elinden veya önünden kart seç (birden fazla seçebilirsin).", "Select cards from your hand or table to discard (you can select several).")); return; }
+            string names = string.Join(", ", sel.Take(5).Select(c => c.Title)) + (sel.Count > 5 ? L.T($" ve {sel.Count - 5} kart daha", $" and {sel.Count - 5} more") : "");
+            if (!DungeonMessage.Ask(this, L.T($"{sel.Count} kart atılacak:\n{names}\n\nAtılan kartlar ıskartaya gider, geri alınamaz. Emin misin?", $"{sel.Count} card(s) will be discarded:\n{names}\n\nDiscarded cards go to the discard pile and can't be taken back. Are you sure?"),
+                    L.T("Kartları At", "Discard Cards"), MessageKind.Warning, L.T("At", "Discard"), L.T("Vazgeç", "Cancel"))) return;
             selected.Clear();
             Act(new Intent { A = "discard", Cards = sel.Select(c => c.Id).ToList() });
         }
@@ -679,14 +693,14 @@ namespace ZindanAvcilari
 
         private ToolStripMenuItem BuildSelectionColorMenu()
         {
-            var root = new ToolStripMenuItem("Seçili kart rengi");
+            var root = new ToolStripMenuItem(L.T("Seçili kart rengi", "Selected card color"));
             foreach (var (name, color) in Theme.SelectionPresets)
             {
                 var c = color;
-                root.DropDownItems.Add(new ToolStripMenuItem(name, Swatch(c), (s, e) => SetSelectionColor(c)) { Tag = c });
+                root.DropDownItems.Add(new ToolStripMenuItem(Theme.PresetName(name), Swatch(c), (s, e) => SetSelectionColor(c)) { Tag = c });
             }
             root.DropDownItems.Add(new ToolStripSeparator());
-            root.DropDownItems.Add("Özel renk seç...", null, (s, e) =>
+            root.DropDownItems.Add(L.T("Özel renk seç...", "Custom color..."), null, (s, e) =>
             {
                 using var dlg = new ColorDialog { Color = Theme.Selection, FullOpen = true };
                 if (dlg.ShowDialog(this) == DialogResult.OK) SetSelectionColor(dlg.Color);
@@ -717,10 +731,45 @@ namespace ZindanAvcilari
                 foreach (Control card in panel.Controls) card.Invalidate();
         }
 
+        // =================================================================== DİL
+
+        private ToolStripMenuItem BuildLanguageMenu()
+        {
+            var root = new ToolStripMenuItem("🌐 Dil / Language");
+            root.DropDownItems.Add(new ToolStripMenuItem("Türkçe", null, (s, e) => L.Set(Language.Turkish)) { Checked = !L.En });
+            root.DropDownItems.Add(new ToolStripMenuItem("English", null, (s, e) => L.Set(Language.English)) { Checked = L.En });
+            return root;
+        }
+
+        /// <summary>Dil değişti: arayüzü yeni dille yeniden kurar, oyun kaldığı yerden sürer.</summary>
+        private void OnLanguageChanged()
+        {
+            if (IsDisposed) return;
+            bool pause = miPause.Checked;
+            SuspendLayout();
+            foreach (Control ctl in Controls.Cast<Control>().ToList()) ctl.Dispose();
+            Controls.Clear();
+            BuildUi();
+            miPause.Checked = pause;
+            Text = L.T("Zindan Avcıları — Kart Oyunu", "Dungeon Hunters — Card Game");
+            ResumeLayout(true);
+            // İçerik, yerleşim bittikten sonra doldurulur (kaydırma ve günlük konumu doğru olsun)
+            if (game == null) return;
+            BuildPlayerBoxes();
+            foreach (var line in logLines) WriteLog(line);
+            RefreshAll();
+            BeginInvoke(() =>
+            {
+                if (rtbLog.IsDisposed) return;
+                rtbLog.SelectionStart = rtbLog.TextLength;
+                rtbLog.ScrollToCaret();
+            });
+        }
+
         private void DonateSelected()
         {
             var sel = SelectedHand();
-            if (sel.Count == 0) { Warn("Bağışlamak için elinden kart seç."); return; }
+            if (sel.Count == 0) { Warn(L.T("Bağışlamak için elinden kart seç.", "Select cards from your hand to donate.")); return; }
             selected.Clear();
             Act(new Intent { A = "donate", Cards = sel.Select(c => c.Id).ToList() });
         }
@@ -728,7 +777,7 @@ namespace ZindanAvcilari
         private void UseAbility()
         {
             var sel = SelectedAll();
-            if (sel.Count != 1) { Warn("Yetenek için atılacak tek bir kart seç."); return; }
+            if (sel.Count != 1) { Warn(L.T("Yetenek için atılacak tek bir kart seç.", "Select a single card to discard for the ability.")); return; }
             selected.Clear();
             Act(new Intent { A = "ability", Card = sel[0].Id });
         }
@@ -745,8 +794,8 @@ namespace ZindanAvcilari
             var c = game.Combat;
             if (c == null) return;
             if (c.Fighter == Viewer && !game.PlayerWinning() && (c.InterferenceDone || mode == Mode.Client) &&
-                !DungeonMessage.Ask(this, $"Şu an kaybediyorsun ({game.PlayerPower()} - {game.MonstersPower()}).\nKaçmak için zar atılacak (5+ gerekli). Devam edilsin mi?",
-                    "Kaç!", MessageKind.Warning, "Zar At", "Vazgeç"))
+                !DungeonMessage.Ask(this, L.T($"Şu an kaybediyorsun ({game.PlayerPower()} - {game.MonstersPower()}).\nKaçmak için zar atılacak ({game.Settings.EscapeTarget}+ gerekli). Devam edilsin mi?", $"You're losing right now ({game.PlayerPower()} - {game.MonstersPower()}).\nYou'll roll to escape ({game.Settings.EscapeTarget}+ needed). Continue?"),
+                    L.T("Kaç!", "Run!"), MessageKind.Warning, L.T("Zar At", "Roll"), L.T("Vazgeç", "Cancel")))
                 return;
             targetMonsterIndex = -1;
             Act(new Intent { A = "resolve" });
@@ -766,8 +815,8 @@ namespace ZindanAvcilari
             helpDialogOpen = true;
             BeginInvoke(() =>
             {
-                var yes = DungeonMessage.Ask(this, $"{h.Helper.Name}!\n\n{h.Fighter.Name} savaşta senden yardım istiyor.\nKarşılığında {h.Share} hazine kartı verecek.\n\nYardım ediyor musun?",
-                    "Yardım İsteği", MessageKind.Question, "Yardım Et", "Reddet");
+                var yes = DungeonMessage.Ask(this, L.T($"{h.Helper.Name}!\n\n{h.Fighter.Name} savaşta senden yardım istiyor.\nKarşılığında {h.Share} hazine kartı verecek.\n\nYardım ediyor musun?", $"{h.Helper.Name}!\n\n{h.Fighter.Name} asks for your help in a fight.\nYou'll get {h.Share} treasure card(s) in return.\n\nWill you help?"),
+                    L.T("Yardım İsteği", "Help Request"), MessageKind.Question, L.T("Yardım Et", "Help"), L.T("Reddet", "Refuse"));
                 helpDialogOpen = false;
                 Act(new Intent { A = "helpReply", Yes = yes }, PlayerAt(helperIdx));
             });
@@ -792,14 +841,14 @@ namespace ZindanAvcilari
 
             if (mode == Mode.Local)
             {
-                lblHandTitle.Text = "🂠 Kartları gösterilen oyuncu:";
+                lblHandTitle.Text = L.T("🂠 Kartları gösterilen oyuncu:", "🂠 Showing cards of:");
                 syncingCombo = true;
                 cmbViewer.SelectedItem = cmbViewer.Items.Cast<Player>().FirstOrDefault(p => p == v);
                 syncingCombo = false;
             }
             else
             {
-                lblHandTitle.Text = v != null ? $"🂠 Elindeki kartlar — {v.Name}" + (v.IsAI ? " (şu an bilgisayar oynuyor)" : "") : "🂠 İzleyici";
+                lblHandTitle.Text = v != null ? L.T($"🂠 Elindeki kartlar — {v.Name}", $"🂠 Your hand — {v.Name}") + (v.IsAI ? L.T(" (şu an bilgisayar oynuyor)", " (the computer is playing for now)") : "") : L.T("🂠 İzleyici", "🂠 Spectator");
             }
 
             RefreshPlayers();
@@ -835,7 +884,7 @@ namespace ZindanAvcilari
         private void RefreshCenter()
         {
             var cur = game.Current;
-            lblDeck.Text = $"Kapı destesi: {game.DoorCount}\nHazine destesi: {game.TreasureCount}";
+            lblDeck.Text = L.T($"Kapı destesi: {game.DoorCount}\nHazine destesi: {game.TreasureCount}", $"Door deck: {game.DoorCount}\nTreasure deck: {game.TreasureCount}");
 
             flowMonsters.SuspendLayout();
             foreach (Control ctl in flowMonsters.Controls.Cast<Control>().ToList()) ctl.Dispose();
@@ -847,11 +896,11 @@ namespace ZindanAvcilari
                 int pp = game.PlayerPower(), mp = game.MonstersPower();
                 bool win = game.PlayerWinning();
                 int wait = WaitSecondsLeft();
-                lblInfo.Text = $"⚔ SAVAŞ: {c.Fighter?.Name}" + (c.Helper != null ? $" + {c.Helper.Name} (yardımcı, {c.HelperShare} hazine)" : "")
-                               + (game.PendingHelp != null ? $"   — {game.PendingHelp.Helper?.Name} cevabı bekleniyor" : "")
-                               + (c.WaitingHumans ? (wait > 0 ? $"   — müdahale için {wait} sn" : "   — müdahale bekleniyor") : "");
-                lblPower.Text = $"Oyuncu Gücü: {pp}    vs    Canavar Gücü: {mp}    →  {(win ? "KAZANIYOR" : "KAYBEDİYOR")}"
-                                + (c.AutoEscape ? "  (otomatik kaçış)" : "");
+                lblInfo.Text = L.T($"⚔ SAVAŞ: {c.Fighter?.Name}", $"⚔ COMBAT: {c.Fighter?.Name}") + (c.Helper != null ? L.T($" + {c.Helper.Name} (yardımcı, {c.HelperShare} hazine)", $" + {c.Helper.Name} (helper, {c.HelperShare} treasure)") : "")
+                               + (game.PendingHelp != null ? L.T($"   — {game.PendingHelp.Helper?.Name} cevabı bekleniyor", $"   — waiting for {game.PendingHelp.Helper?.Name} to answer") : "")
+                               + (c.WaitingHumans ? (wait > 0 ? L.T($"   — müdahale için {wait} sn", $"   — {wait} s to interfere") : L.T("   — müdahale bekleniyor", "   — waiting for interference")) : "");
+                lblPower.Text = L.T($"Oyuncu Gücü: {pp}    vs    Canavar Gücü: {mp}    →  {(win ? "KAZANIYOR" : "KAYBEDİYOR")}", $"Players: {pp}    vs    Monsters: {mp}    →  {(win ? "WINNING" : "LOSING")}")
+                                + (c.AutoEscape ? L.T("  (otomatik kaçış)", "  (automatic escape)") : "");
                 lblPower.ForeColor = win ? Theme.Win : Theme.Lose;
                 for (int i = 0; i < c.Monsters.Count; i++)
                 {
@@ -863,7 +912,7 @@ namespace ZindanAvcilari
                     foreach (var en in m.Enhancers) flowMonsters.Controls.Add(new CardControl(en, 0.8f));
                     flowMonsters.Controls.Add(new Label
                     {
-                        Text = $"= {game.MonsterPower(m)}\nhazine {m.TreasureCount}", AutoSize = true, ForeColor = Theme.GoldBright, BackColor = Color.Transparent,
+                        Text = L.T($"= {game.MonsterPower(m)}\nhazine {m.TreasureCount}", $"= {game.MonsterPower(m)}\ntreasure {m.TreasureCount}"), AutoSize = true, ForeColor = Theme.GoldBright, BackColor = Color.Transparent,
                         Font = Theme.Serif(12.5f), Margin = new Padding(4, 70, 18, 0)
                     });
                 }
@@ -875,15 +924,15 @@ namespace ZindanAvcilari
                 bool mine = Viewer != null && Viewer == cur;
                 lblInfo.Text = game.Phase switch
                 {
-                    Phase.TurnStart => mine ? "Senin sıran! Kapıyı tekmeleyerek başla." : $"{cur.Name} sırası: kapıyı tekmeleyecek.",
-                    Phase.AfterDoor => mine ? "Canavar çıkmadı. 'Bela Ara' (elinden canavar) ya da 'Odayı Yağmala'." : $"{cur.Name} bela arayacak ya da odayı yağmalayacak.",
-                    Phase.TurnEnd => mine ? $"Elinde en fazla {cur.HandLimit} kart kalınca turu bitir." : $"{cur.Name} turunu bitiriyor.",
-                    Phase.GameOver => game.Winner != null ? $"🏆 Kazanan: {game.Winner.Name}" : "Oyun sona erdi.",
+                    Phase.TurnStart => mine ? L.T("Senin sıran! Kapıyı tekmeleyerek başla.", "Your turn! Start by kicking open the door.") : L.T($"{cur.Name} sırası: kapıyı tekmeleyecek.", $"{cur.Name}'s turn: about to kick open the door."),
+                    Phase.AfterDoor => mine ? L.T("Canavar çıkmadı. 'Bela Ara' (elinden canavar) ya da 'Odayı Yağmala'.", "No monster. 'Look for Trouble' (a monster from your hand) or 'Loot the Room'.") : L.T($"{cur.Name} bela arayacak ya da odayı yağmalayacak.", $"{cur.Name} will look for trouble or loot the room."),
+                    Phase.TurnEnd => mine ? L.T($"Elinde en fazla {cur.HandLimit} kart kalınca turu bitir.", $"End your turn once you hold at most {cur.HandLimit} cards.") : L.T($"{cur.Name} turunu bitiriyor.", $"{cur.Name} is ending their turn."),
+                    Phase.GameOver => game.Winner != null ? L.T($"🏆 Kazanan: {game.Winner.Name}", $"🏆 Winner: {game.Winner.Name}") : L.T("Oyun sona erdi.", "The game has ended."),
                     _ => ""
                 };
                 if (game.LastDrawn != null)
                 {
-                    flowMonsters.Controls.Add(new Label { Text = "Son açılan kart:", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Font = Theme.Serif(10f, FontStyle.Italic), Margin = new Padding(6, 8, 6, 0) });
+                    flowMonsters.Controls.Add(new Label { Text = L.T("Son açılan kart:", "Last card revealed:"), AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Font = Theme.Serif(10f, FontStyle.Italic), Margin = new Padding(6, 8, 6, 0) });
                     flowMonsters.Controls.Add(new CardControl(game.LastDrawn, 1.1f));
                 }
             }
@@ -911,7 +960,7 @@ namespace ZindanAvcilari
             var v = Viewer;
             if (v == null)
             {
-                flowHand.Controls.Add(new Label { Text = "Bu oyunda insan oyuncu yok — bilgisayarları izliyorsun.", AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Margin = new Padding(8) });
+                flowHand.Controls.Add(new Label { Text = L.T("Bu oyunda insan oyuncu yok — bilgisayarları izliyorsun.", "No human players in this game — you're watching the computers."), AutoSize = true, ForeColor = Theme.Text, BackColor = Color.Transparent, Margin = new Padding(8) });
             }
             else
             {
@@ -922,7 +971,7 @@ namespace ZindanAvcilari
                     flowHand.Controls.Add(cc);
                 }
                 if (v.Hand.Count == 0)
-                    flowHand.Controls.Add(new Label { Text = "Elinde kart yok.", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
+                    flowHand.Controls.Add(new Label { Text = L.T("Elinde kart yok.", "Your hand is empty."), AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
             }
             flowHand.ResumeLayout();
         }
@@ -935,9 +984,9 @@ namespace ZindanAvcilari
             flowFront.Controls.Clear();
             if (p == null) { flowFront.ResumeLayout(); return; }
             bool mine = p == Viewer;
-            lblFront.Text = $"🛡 {p.Name} — önündeki kartlar" + (mine ? "  (çift tık: kuşan/çıkar)" : "  (sadece görüntüleme)");
-            lblStats.Text = $"Seviye {p.Level}/{game.WinLevel} · 💰 Kese {p.Gold} altın · Güç {p.BaseStrength} (eşya +{p.GearBonus}) · Kaçma +{p.FleeBonusTotal} · Büyük eşya {p.BigCount}/{(p.MaxBig > 9 ? "∞" : p.MaxBig.ToString())}"
-                            + (p.NextCombatPenalty > 0 ? $" · Lanet -{p.NextCombatPenalty}" : "");
+            lblFront.Text = L.T($"🛡 {p.Name} — önündeki kartlar", $"🛡 {p.Name} — table") + (mine ? L.T("  (çift tık: kuşan/çıkar)", "  (double-click: equip/unequip)") : L.T("  (sadece görüntüleme)", "  (view only)"));
+            lblStats.Text = L.T($"Seviye {p.Level}/{game.WinLevel} · 💰 Kese {p.Gold} altın · Güç {p.BaseStrength} (eşya +{p.GearBonus}) · Kaçma +{p.FleeBonusTotal} · Büyük eşya {p.BigCount}/{(p.MaxBig > 9 ? "∞" : p.MaxBig.ToString())}", $"Level {p.Level}/{game.WinLevel} · 💰 Purse {p.Gold} gold · Strength {p.BaseStrength} (gear +{p.GearBonus}) · Escape +{p.FleeBonusTotal} · Big items {p.BigCount}/{(p.MaxBig > 9 ? "∞" : p.MaxBig.ToString())}")
+                            + (p.NextCombatPenalty > 0 ? L.T($" · Lanet -{p.NextCombatPenalty}", $" · Curse -{p.NextCombatPenalty}") : "");
             if (p.RaceCard != null) flowFront.Controls.Add(new CardControl(p.RaceCard, 0.85f));
             if (p.ClassCard != null) flowFront.Controls.Add(new CardControl(p.ClassCard, 0.85f));
             foreach (var item in p.Carried)
@@ -952,7 +1001,7 @@ namespace ZindanAvcilari
                 flowFront.Controls.Add(cc);
             }
             if (flowFront.Controls.Count == 0)
-                flowFront.Controls.Add(new Label { Text = "Önünde kart yok (İnsan, sınıfsız, eşyasız).", AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
+                flowFront.Controls.Add(new Label { Text = L.T("Önünde kart yok (İnsan, sınıfsız, eşyasız).", "Nothing on the table (Human, no class, no items)."), AutoSize = true, ForeColor = Theme.TextDim, BackColor = Color.Transparent, Margin = new Padding(8) });
             flowFront.ResumeLayout();
         }
 

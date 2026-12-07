@@ -29,8 +29,8 @@ namespace ZindanAvcilari
                             c.WaitingHumans = true;
                             c.WaitingSince = DateTime.Now;
                             g.Log(g.HumanWaitSeconds > 0
-                                ? $"İnsan oyuncular bu savaşa {g.HumanWaitSeconds} saniye içinde müdahale edebilir ('Savaşı Bitir' ile hemen bitirilebilir)."
-                                : "İnsan oyuncular bu savaşa müdahale edebilir. Hazır olunca 'Savaşı Bitir'e basın.");
+                                ? L.B($"İnsan oyuncular bu savaşa {g.HumanWaitSeconds} saniye içinde müdahale edebilir ('Savaşı Bitir' ile hemen bitirilebilir).", $"Human players have {g.HumanWaitSeconds} seconds to interfere with this fight ('Resolve Combat' ends it right away).")
+                                : L.B("İnsan oyuncular bu savaşa müdahale edebilir. Hazır olunca 'Savaşı Bitir'e basın.", "Human players can interfere with this fight. Press 'Resolve Combat' when ready."));
                             return true;
                         }
                     }
@@ -179,7 +179,7 @@ namespace ZindanAvcilari
                 if (asked >= 2 || c.Helper != null) break;
                 if (cand.BaseStrength < Deficit(g)) continue;
                 asked++;
-                g.Log($"{p.Name}, {cand.Name} oyuncusundan {share} hazine karşılığında yardım istiyor...");
+                g.Log(L.B($"{p.Name}, {cand.Name} oyuncusundan {share} hazine karşılığında yardım istiyor...", $"{p.Name} asks {cand.Name} for help in exchange for {share} treasure..."));
                 g.AskForHelp(cand, share);
             }
         }

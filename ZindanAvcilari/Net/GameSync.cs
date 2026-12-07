@@ -133,13 +133,13 @@ namespace ZindanAvcilari
     {
         public static string Execute(Game g, Player p, Intent i)
         {
-            if (p == null || i == null) return "Geçersiz hamle.";
-            if (g.Phase == Phase.GameOver) return "Oyun bitti.";
+            if (p == null || i == null) return L.B("Geçersiz hamle.", "Invalid move.");
+            if (g.Phase == Phase.GameOver) return L.B("Oyun bitti.", "The game is over.");
             Card Find(int id) => p.Hand.FirstOrDefault(x => x.Id == id) ?? p.Carried.FirstOrDefault(x => x.Id == id);
             Player PlayerAt(int? idx) => idx is int t && t >= 0 && t < g.Players.Count ? g.Players[t] : null;
             List<Card> FindAll() => (i.Cards ?? new()).Select(Find).ToList();
             bool myTurn = p == g.Current;
-            const string notYourTurn = "Sıra sende değil.";
+            string notYourTurn = L.B("Sıra sende değil.", "It's not your turn.");
 
             switch (i.A)
             {
@@ -150,34 +150,34 @@ namespace ZindanAvcilari
                 case "play":
                 {
                     var c = Find(i.Card);
-                    if (c == null) return "Kart bulunamadı.";
+                    if (c == null) return L.B("Kart bulunamadı.", "Card not found.");
                     MonsterInPlay mon = g.Combat != null && i.Monster is int m && m >= 0 && m < g.Combat.Monsters.Count ? g.Combat.Monsters[m] : null;
                     return g.Play(p, c, PlayerAt(i.Target), i.Extra != 0 ? Find(i.Extra) : null, mon);
                 }
                 case "sell":
                 {
                     var cards = FindAll();
-                    return cards.Any(x => x == null) ? "Kart bulunamadı." : g.Sell(p, cards);
+                    return cards.Any(x => x == null) ? L.B("Kart bulunamadı.", "Card not found.") : g.Sell(p, cards);
                 }
                 case "donate":
                 {
                     var cards = FindAll();
-                    return cards.Any(x => x == null) ? "Kart bulunamadı." : g.Donate(p, cards);
+                    return cards.Any(x => x == null) ? L.B("Kart bulunamadı.", "Card not found.") : g.Donate(p, cards);
                 }
                 case "discard":
                 {
                     var cards = FindAll();
-                    return cards.Any(x => x == null) ? "Kart bulunamadı." : g.DiscardCards(p, cards);
+                    return cards.Any(x => x == null) ? L.B("Kart bulunamadı.", "Card not found.") : g.DiscardCards(p, cards);
                 }
                 case "equip": return g.ToggleEquip(p, Find(i.Card));
                 case "ability": return g.UseAbility(p, Find(i.Card));
                 case "help":
-                    if (g.Combat == null || g.Combat.Fighter != p) return "Sadece savaşan oyuncu yardım isteyebilir.";
+                    if (g.Combat == null || g.Combat.Fighter != p) return L.B("Sadece savaşan oyuncu yardım isteyebilir.", "Only the fighting player can ask for help.");
                     return g.AskForHelp(PlayerAt(i.Target), Math.Max(0, i.Share));
                 case "helpReply": return g.RespondHelp(p, i.Yes);
                 case "resolve": return g.HumanResolve(p);
             }
-            return "Bilinmeyen hamle.";
+            return L.B("Bilinmeyen hamle.", "Unknown move.");
         }
     }
 }

@@ -30,7 +30,7 @@ namespace ZindanAvcilari
                 Controls.Add(t);
             }
 
-            lblWin = new Label { Text = "Bitiş seviyesi:", AutoSize = false, ForeColor = Theme.Gold, Font = Theme.Serif(10.5f), TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
+            lblWin = new Label { Text = L.T("Bitiş seviyesi:", "Winning level:"), AutoSize = false, ForeColor = Theme.Gold, Font = Theme.Serif(10.5f), TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
             numWin = new NumericUpDown { Minimum = GameSettings.MinWinLevel, Maximum = GameSettings.MaxWinLevel, Value = 10, Width = 60, Font = Theme.Body(10.5f) };
             numWin.ValueChanged += (s, e) => { UpdateInfo(); if (!syncing) SettingsChanged?.Invoke(this, EventArgs.Empty); };
             lblInfo = new Label { AutoSize = false, ForeColor = Theme.TextDim, Font = Theme.Body(8.5f), BackColor = Color.Transparent };
@@ -79,7 +79,7 @@ namespace ZindanAvcilari
         private void UpdateInfo()
         {
             var s = Settings;
-            lblInfo.Text = s.Describe() + $"\nKazanmak için {s.WinLevel}. seviyeye ilk ulaşan olmalısın.";
+            lblInfo.Text = s.Describe() + L.T($"\nKazanmak için {s.WinLevel}. seviyeye ilk ulaşan olmalısın.", $"\nBe the first to reach level {s.WinLevel} to win.");
         }
 
         protected override void OnLayout(LayoutEventArgs e)
@@ -137,10 +137,10 @@ namespace ZindanAvcilari
             using (var pen = new Pen(selected ? Theme.GoldBright : Theme.GoldDark, selected ? 2f : 1.2f))
                 g.DrawPath(pen, path);
 
-            var title = $"{GameSettings.Icon(Difficulty)} {Difficulty}";
+            var title = $"{GameSettings.Icon(Difficulty)} {GameSettings.ShortName(Difficulty)}";
             TextRenderer.DrawText(g, title, Theme.Serif(11.5f), new Rectangle(0, 8, Width, 26),
                 selected ? Theme.GoldBright : Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            var sub = $"Hedef: {GameSettings.DefaultWinLevel(Difficulty)}. seviye";
+            var sub = L.T($"Hedef: {GameSettings.DefaultWinLevel(Difficulty)}. seviye", $"Goal: level {GameSettings.DefaultWinLevel(Difficulty)}");
             TextRenderer.DrawText(g, sub, Theme.Body(8f), new Rectangle(0, 33, Width, 18),
                 Theme.TextDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }

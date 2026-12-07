@@ -44,12 +44,12 @@ namespace ZindanAvcilari
             using var doc = JsonDocument.Parse(await http.GetStringAsync(LatestApi));
             var root = doc.RootElement;
             string tag = root.GetProperty("tag_name").GetString() ?? "";
-            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) throw new InvalidOperationException("Sürüm numarası okunamadı: " + tag);
+            if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) throw new InvalidOperationException(L.B("Sürüm numarası okunamadı: " + tag, "Couldn't read the version number: " + tag));
             string url = null;
             foreach (var a in root.GetProperty("assets").EnumerateArray())
                 if (string.Equals(a.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase))
                     url = a.GetProperty("browser_download_url").GetString();
-            if (url == null) throw new InvalidOperationException("Sürümde indirilecek exe bulunamadı.");
+            if (url == null) throw new InvalidOperationException(L.B("Sürümde indirilecek exe bulunamadı.", "The release has no exe to download."));
             return new Release(new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build)), tag, url);
         }
 
@@ -62,7 +62,7 @@ namespace ZindanAvcilari
         /// </summary>
         public static async Task DownloadAndRestartAsync(Release r, IProgress<int> progress)
         {
-            string exe = Environment.ProcessPath ?? throw new InvalidOperationException("Programın konumu bulunamadı.");
+            string exe = Environment.ProcessPath ?? throw new InvalidOperationException(L.B("Programın konumu bulunamadı.", "Couldn't find the game's location."));
             string dir = Path.GetDirectoryName(exe)!;
             string newPath = Path.Combine(dir, Path.GetFileNameWithoutExtension(exe) + ".new");
             string oldPath = exe + ".old";
@@ -88,7 +88,7 @@ namespace ZindanAvcilari
             if (new FileInfo(newPath).Length < 1_000_000)
             {
                 File.Delete(newPath);
-                throw new InvalidOperationException("İndirilen dosya eksik görünüyor, güncelleme iptal edildi.");
+                throw new InvalidOperationException(L.B("İndirilen dosya eksik görünüyor, güncelleme iptal edildi.", "The downloaded file looks incomplete; the update was cancelled."));
             }
 
             if (File.Exists(oldPath)) File.Delete(oldPath);

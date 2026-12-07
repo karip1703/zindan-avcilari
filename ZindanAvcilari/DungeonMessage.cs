@@ -13,17 +13,17 @@ namespace ZindanAvcilari
     public static class DungeonMessage
     {
         /// <summary>Tek "Tamam" düğmeli bilgi kutusu.</summary>
-        public static void Show(IWin32Window owner, string text, string title = "Zindan Avcıları", MessageKind kind = MessageKind.Info)
+        public static void Show(IWin32Window owner, string text, string title = null, MessageKind kind = MessageKind.Info)
         {
-            using var f = new DungeonMessageForm(text, title, kind, "Tamam", null);
+            using var f = new DungeonMessageForm(text, title ?? L.T("Zindan Avcıları", "Dungeon Hunters"), kind, L.T("Tamam", "OK"), null);
             f.ShowDialog(owner);
         }
 
         /// <summary>Evet/Hayır sorusu. Evet seçilirse true döner.</summary>
         public static bool Ask(IWin32Window owner, string text, string title, MessageKind kind = MessageKind.Question,
-            string yes = "Evet", string no = "Hayır")
+            string yes = null, string no = null)
         {
-            using var f = new DungeonMessageForm(text, title, kind, yes, no);
+            using var f = new DungeonMessageForm(text, title, kind, yes ?? L.T("Evet", "Yes"), no ?? L.T("Hayır", "No"));
             return f.ShowDialog(owner) == DialogResult.OK;
         }
     }
@@ -40,7 +40,7 @@ namespace ZindanAvcilari
         public DungeonMessageForm(string text, string title, MessageKind kind, string okText, string cancelText)
         {
             this.kind = kind;
-            message = text ?? "";
+            message = L.Pick(text) ?? "";   // iki dilli metinse o anki dili göster
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;

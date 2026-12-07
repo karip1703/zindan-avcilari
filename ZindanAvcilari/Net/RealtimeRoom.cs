@@ -59,8 +59,8 @@ namespace ZindanAvcilari.Net
             });
 
             var done = await Task.WhenAny(joinReply.Task, Task.Delay(15000));
-            if (done != joinReply.Task) throw new Exception("Sunucuya bağlanılamadı (zaman aşımı).");
-            if (joinReply.Task.Result != "ok") throw new Exception("Sunucu odaya girişi reddetti: " + joinReply.Task.Result);
+            if (done != joinReply.Task) throw new Exception(L.B("Sunucuya bağlanılamadı (zaman aşımı).", "Couldn't connect to the server (timed out)."));
+            if (joinReply.Task.Result != "ok") throw new Exception(L.B("Sunucu odaya girişi reddetti: " + joinReply.Task.Result, "The server refused to let us into the room: " + joinReply.Task.Result));
 
             _ = Task.Run(HeartbeatLoop);
         }
@@ -104,13 +104,13 @@ namespace ZindanAvcilari.Net
         {
             var buffer = new byte[64 * 1024];
             var ms = new MemoryStream();
-            string reason = "Bağlantı kapandı.";
+            string reason = L.B("Bağlantı kapandı.", "The connection closed.");
             try
             {
                 while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
                 {
                     var r = await ws.ReceiveAsync(buffer, cts.Token);
-                    if (r.MessageType == WebSocketMessageType.Close) { reason = "Sunucu bağlantıyı kapattı."; break; }
+                    if (r.MessageType == WebSocketMessageType.Close) { reason = L.B("Sunucu bağlantıyı kapattı.", "The server closed the connection."); break; }
                     ms.Write(buffer, 0, r.Count);
                     if (!r.EndOfMessage) continue;
                     var data = ms.ToArray();
@@ -118,7 +118,7 @@ namespace ZindanAvcilari.Net
                     Handle(data);
                 }
             }
-            catch (Exception ex) when (!cts.IsCancellationRequested) { reason = "Bağlantı hatası: " + ex.Message; }
+            catch (Exception ex) when (!cts.IsCancellationRequested) { reason = L.B("Bağlantı hatası: " + ex.Message, "Connection error: " + ex.Message); }
             catch { return; }
             joinReply?.TrySetResult("bağlantı koptu");
             if (!cts.IsCancellationRequested) Disconnected?.Invoke(reason);
@@ -147,7 +147,7 @@ namespace ZindanAvcilari.Net
             else if (ev == "phx_error" || ev == "phx_close")
             {
                 if (root.GetProperty("topic").GetString() == topic)
-                    Disconnected?.Invoke("Oda kanalı kapandı.");
+                    Disconnected?.Invoke(L.B("Oda kanalı kapandı.", "The room channel closed."));
             }
         }
 

@@ -123,6 +123,18 @@ namespace ZindanAvcilari
             ("Kemik Beyazı", Hex("#F4F1E8")),
         };
 
+        /// <summary>Renk seçeneğinin o anki dildeki adı.</summary>
+        public static string PresetName(string name) => !L.En ? name : name switch
+        {
+            "Altın" => "Gold",
+            "Kızıl" => "Crimson",
+            "Zümrüt" => "Emerald",
+            "Buz Mavisi" => "Ice Blue",
+            "Büyü Moru" => "Arcane Purple",
+            "Kemik Beyazı" => "Bone White",
+            _ => name
+        };
+
         /// <summary>Seçili kartın kenar ve parıltı rengi (kullanıcı ayarlar menüsünden değiştirir).</summary>
         public static Color Selection { get; set; } = Hex("#E8C766");
 

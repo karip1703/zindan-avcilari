@@ -1,5 +1,6 @@
-# "v" ile başlayan bir etiket gönderildiğinde (ör. v1.0.0) oyunu derler
-# ve tek dosyalık ZindanAvcilari.exe'yi GitHub Releases'a yükler.
+# "v" ile başlayan bir etiket gönderildiğinde (ör. v1.6.0) oyunun Python sürümünü tek dosyalık
+# ZindanAvcilari.exe olarak paketler ve GitHub Releases'a yükler.
+# Exe'nin adı C# sürümündekiyle aynıdır: eski sürümlerdeki "Güncelle" düğmesi bu dosyayı indirir.
 name: Sürüm Yayınla
 
 on:
@@ -13,29 +14,47 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: ZindanAvcilariPy
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-python@v5
         with:
-          dotnet-version: "8.0.x"
+          python-version: "3.12"
 
-      - name: Derle (tek dosya, .NET kurulumu gerektirmez)
-        shell: pwsh
+      - name: Sürüm numarası etiketle aynı mı?
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
-          $version = "${{ github.ref_name }}".TrimStart("v")
-          if ($version -notmatch '^\d+\.\d+\.\d+$') { $version = "1.0.0" }
-          dotnet publish ZindanAvcilari/ZindanAvcilari.csproj -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $code = python -c "import zindan; print(zindan.__version__)"
+          if ($tag -ne $code) { throw "Etiket ($tag) ile zindan/__init__.py içindeki sürüm ($code) farklı." }
+
+      - name: Testler
+        run: python -m unittest discover -s tests -v
+
+      - name: Paketle (tek dosya, Python kurulumu gerektirmez)
+        run: |
+          python -m pip install pyinstaller
+          python -m PyInstaller --noconfirm --onefile --windowed --name ZindanAvcilari `
+            --add-data "kartlar;kartlar" --add-data "resimler;resimler" main.py
+
+      - name: Exe kendini denesin (bütün resimler içinde mi?)
+        run: |
+          $p = Start-Process -FilePath dist/ZindanAvcilari.exe -ArgumentList "--selftest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Exe denemesi başarısız (çıkış kodu $($p.ExitCode))." }
 
       - name: GitHub Releases'a yükle
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: publish/ZindanAvcilari.exe
+          files: ZindanAvcilariPy/dist/ZindanAvcilari.exe
           body: |
             ## İndir ve Oyna
             1. Aşağıdan **ZindanAvcilari.exe** dosyasını indirin (kurulum gerekmez).
             2. Çalıştırın. Windows "bilinmeyen yayıncı" uyarısı verirse **Ek bilgi → Yine de çalıştır** deyin.
             3. Bir kişi **Oda Kur** der ve oda kodunu arkadaşlarına gönderir; diğerleri **Odaya Katıl** ile kodu girer.
+
+            Eski sürümü kullananlar ana menüdeki **⟳ Güncelle** düğmesiyle bu sürüme geçebilir.

@@ -2,7 +2,14 @@
 
 Zindan temalı, seviye atlamalı bir kart oyunu. Farklı bilgisayarlardan **online** oynanabilir.
 3–6 oyuncu katılabilir; boş koltuklara bilgisayar oyuncuları oturur.
-Görsel Programlama dersi projesi olarak C# ve Windows Forms (.NET 8) ile yazıldı.
+Görsel Programlama dersi projesi olarak önce C# ve Windows Forms (.NET 8) ile yazıldı, sonra Python'a (Tkinter) çevrildi.
+
+| Klasör | Sürüm |
+|---|---|
+| [`ZindanAvcilariPy/`](ZindanAvcilariPy/) | **Python sürümü.** 1.6.0'dan beri Releases'taki exe budur. Ayrıntılar kendi [README](ZindanAvcilariPy/README.md)'sinde. |
+| [`ZindanAvcilari/`](ZindanAvcilari/) | C# sürümü (1.0–1.5). Kodu burada duruyor. |
+
+İki sürüm aynı mesaj biçimini kullanır, bu yüzden aynı odada birlikte oynanabilir.
 
 ## 📥 İndir ve Oyna
 
@@ -16,6 +23,7 @@ Görsel Programlama dersi projesi olarak C# ve Windows Forms (.NET 8) ile yazıl
 
 İnternet bağlantısı yeterlidir. IP adresi, port açma ya da VPN gerekmez.
 Yeni sürüm çıktığında ana menüdeki **⟳ Güncelle** düğmesi parlar; basınca yeni exe indirilip program yeniden başlar.
+C# sürümünü (1.5.0 ve öncesi) kullananlar da bu düğmeyle Python sürümüne geçer. Ad, dil ve kart rengi ayarları korunur.
 
 Oyun **Türkçe** ve **İngilizce** oynanabilir: ana menünün sağ altındaki **🌐** düğmesi veya oyunda *Ayarlar → Dil / Language*. Aynı odada her oyuncu kendi dilini seçebilir. (English is supported: use the 🌐 button in the main menu.)
 İnternetsiz oynamak için **Tek Bilgisayar** modu da var (bilgisayara karşı ya da aynı bilgisayarda sırayla).
@@ -41,20 +49,29 @@ Oyun **Türkçe** ve **İngilizce** oynanabilir: ana menünün sağ altındaki *
 
 ## 🛠 Geliştirme
 
-```bash
-dotnet run --project ZindanAvcilari
-```
-
-Visual Studio'da `ZindanAvcilari/ZindanAvcilari.csproj` açılıp F5 ile de çalıştırılabilir.
-
-**Yeni sürüm yayınlamak için** bir etiket gönderin. GitHub Actions exe'yi derleyip Releases'a yükler:
+Python sürümü (Python 3.10+, dış paket gerekmez):
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+cd ZindanAvcilariPy
+python main.py
 ```
 
-## 📁 Dosya yapısı
+C# sürümü: `dotnet run --project ZindanAvcilari` (ya da Visual Studio'da F5).
+
+**Yeni sürüm yayınlamak için** önce `ZindanAvcilariPy/zindan/__init__.py` içindeki sürüm numarasını değiştirin, sonra aynı numarayla bir etiket gönderin. GitHub Actions şunları yapar:
+- testleri çalıştırır,
+- Python sürümünü PyInstaller ile tek dosyalık `ZindanAvcilari.exe` yapar,
+- exe'nin bütün resimleri bulduğunu denetler,
+- exe'yi Releases'a yükler.
+
+```bash
+git tag v1.6.1
+git push origin v1.6.1
+```
+
+## 📁 Dosya yapısı (C# sürümü)
+
+Python sürümünün dosyaları kendi [README](ZindanAvcilariPy/README.md)'sinde anlatılıyor.
 
 | Dosya | İçerik |
 |---|---|

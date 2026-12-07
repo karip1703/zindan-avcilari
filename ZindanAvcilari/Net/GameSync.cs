@@ -34,11 +34,12 @@ namespace ZindanAvcilari
                 DoorCount = DoorCount,
                 TreasureCount = TreasureCount,
                 Logs = pendingLogs.ToList(),
+                Settings = Settings,
                 Dice = pendingDice.ToList(),
                 Players = Players.Select(p => new PlayerState
                 {
                     Name = p.Name, ClientId = p.ClientId, IsAI = p.IsAI, Dead = p.Dead, NeedsRevive = p.NeedsRevive,
-                    Level = p.Level, NextCombatPenalty = p.NextCombatPenalty, RaceCard = p.RaceCard, ClassCard = p.ClassCard,
+                    Level = p.Level, NextCombatPenalty = p.NextCombatPenalty, Gold = p.Gold, RaceCard = p.RaceCard, ClassCard = p.ClassCard,
                     Hand = p.Hand.ToList(), Carried = p.Carried.ToList(), Equipped = p.Equipped.Select(c => c.Id).ToList()
                 }).ToList()
             };
@@ -72,13 +73,14 @@ namespace ZindanAvcilari
         public void ApplySnapshot(Snapshot s)
         {
             isMirror = true;
+            Settings = GameSettings.Clamp(s.Settings);
             Players.Clear();
             foreach (var ps in s.Players ?? new())
             {
                 var p = new Player
                 {
                     Name = ps.Name, ClientId = ps.ClientId, IsAI = ps.IsAI, Dead = ps.Dead, NeedsRevive = ps.NeedsRevive,
-                    Level = ps.Level, NextCombatPenalty = ps.NextCombatPenalty, RaceCard = ps.RaceCard, ClassCard = ps.ClassCard
+                    Level = ps.Level, NextCombatPenalty = ps.NextCombatPenalty, Gold = ps.Gold, RaceCard = ps.RaceCard, ClassCard = ps.ClassCard
                 };
                 p.Hand.AddRange(ps.Hand ?? new());
                 p.Carried.AddRange(ps.Carried ?? new());
@@ -161,6 +163,11 @@ namespace ZindanAvcilari
                 {
                     var cards = FindAll();
                     return cards.Any(x => x == null) ? "Kart bulunamadı." : g.Donate(p, cards);
+                }
+                case "discard":
+                {
+                    var cards = FindAll();
+                    return cards.Any(x => x == null) ? "Kart bulunamadı." : g.DiscardCards(p, cards);
                 }
                 case "equip": return g.ToggleEquip(p, Find(i.Card));
                 case "ability": return g.UseAbility(p, Find(i.Card));

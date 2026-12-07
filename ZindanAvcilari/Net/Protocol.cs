@@ -25,12 +25,13 @@ namespace ZindanAvcilari.Net
         public Snapshot State;       // state: oyunun tam durumu
         public Intent Intent;        // intent: oyuncunun hamlesi
         public string Text;          // notice/bye: açıklama
+        public GameSettings Settings; // lobby: zindan zorluğu ve bitiş seviyesi
     }
 
     /// <summary>Bir oyuncunun yapmak istediği hamle. Odayı kuran bilgisayar uygular.</summary>
     public class Intent
     {
-        /// <summary>kick · trouble · loot · end · play · sell · donate · equip · ability · help · helpReply · resolve</summary>
+        /// <summary>kick · trouble · loot · end · play · sell · donate · discard · equip · ability · help · helpReply · resolve</summary>
         public string A;
         public int Card;             // kart kimliği
         public int Extra;            // ek canavar kartı kimliği
@@ -57,13 +58,14 @@ namespace ZindanAvcilari.Net
         public List<DiceEvent> Dice;
         public HelpState Help;
         public int WaitSeconds;      // bilgisayar savaşında kalan müdahale süresi
+        public GameSettings Settings; // zindan zorluğu ve bitiş seviyesi
     }
 
     public class PlayerState
     {
         public string Name, ClientId;
         public bool IsAI, Dead, NeedsRevive;
-        public int Level, NextCombatPenalty;
+        public int Level, NextCombatPenalty, Gold;
         public Card RaceCard, ClassCard;
         public List<Card> Hand, Carried;
         public List<int> Equipped;

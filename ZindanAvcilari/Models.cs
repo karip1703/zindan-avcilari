@@ -152,7 +152,7 @@ namespace ZindanAvcilari
                     else sb.Append($"Savaşta oyuncu tarafına +{Bonus}. Tek kullanımlık.");
                     break;
                 case CardKind.LevelUp:
-                    sb.Append("İstediğin oyuncuya 1 seviye kazandır (10. seviye olamaz).");
+                    sb.Append("İstediğin oyuncuya 1 seviye kazandır (son seviye bununla alınamaz).");
                     break;
             }
             return sb.ToString().Trim();
@@ -175,6 +175,7 @@ namespace ZindanAvcilari
         public readonly HashSet<Card> Equipped = new();
         public bool Dead, NeedsRevive;
         public int NextCombatPenalty;
+        public int Gold;          // kesedeki altın: her 1000 altın 1 seviye
 
         public RaceType Race => RaceCard?.RaceValue ?? RaceType.None;
         public ClassType Class => ClassCard?.ClassValue ?? ClassType.None;
@@ -209,5 +210,49 @@ namespace ZindanAvcilari
         }
 
         public override string ToString() => Name;
+    }
+
+    /// <summary>Zindan zorluğu (oyun modu).</summary>
+    public enum Difficulty { Kolay = 1, Orta = 2, Zor = 3 }   // 0 kullanılmaz: ağ biçimi varsayılan değerleri yazmaz
+
+    /// <summary>Oyun başlamadan önce seçilen ayarlar: zindan zorluğu ve bitiş seviyesi.</summary>
+    public class GameSettings
+    {
+        public const int MinWinLevel = 4, MaxWinLevel = 20;
+        public Difficulty Difficulty = Difficulty.Orta;
+        public int WinLevel = 10;
+
+        public static GameSettings For(Difficulty d) => new() { Difficulty = d, WinLevel = DefaultWinLevel(d) };
+
+        public static int DefaultWinLevel(Difficulty d) => d switch { Difficulty.Kolay => 8, Difficulty.Zor => 12, _ => 10 };
+
+        /// <summary>Canavar gücüne eklenen değer.</summary>
+        public int MonsterBonus => Difficulty switch { Difficulty.Kolay => -2, Difficulty.Zor => 2, _ => 0 };
+
+        /// <summary>Kaçmak için zar + bonusların ulaşması gereken değer.</summary>
+        public int EscapeTarget => Difficulty switch { Difficulty.Kolay => 4, Difficulty.Zor => 6, _ => 5 };
+
+        /// <summary>Başlangıçta (ve ölünce) çekilen kapı ve hazine kartı sayısı.</summary>
+        public int StartCards => Difficulty switch { Difficulty.Kolay => 5, Difficulty.Zor => 3, _ => 4 };
+
+        public static string Name(Difficulty d) => d switch
+        {
+            Difficulty.Kolay => "Kolay Zindan", Difficulty.Zor => "Zor Zindan", _ => "Orta Zindan"
+        };
+
+        public static string Icon(Difficulty d) => d switch { Difficulty.Kolay => "🕯", Difficulty.Zor => "💀", _ => "⚔" };
+
+        public string Name() => Name(Difficulty);
+
+        /// <summary>Modun kurallara etkisinin kısa açıklaması.</summary>
+        public string Describe() =>
+            $"Canavar gücü {(MonsterBonus == 0 ? "normal" : MonsterBonus.ToString("+0;-0"))} · Kaçış {EscapeTarget}+ · " +
+            $"Başlangıç {StartCards} kapı + {StartCards} hazine";
+
+        public static GameSettings Clamp(GameSettings s) => new()
+        {
+            Difficulty = s != null && Enum.IsDefined(s.Difficulty) ? s.Difficulty : Difficulty.Orta,
+            WinLevel = s == null || s.WinLevel == 0 ? 10 : Math.Clamp(s.WinLevel, MinWinLevel, MaxWinLevel)
+        };
     }
 }

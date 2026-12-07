@@ -8,6 +8,9 @@ namespace ZindanAvcilari
         private static void Main()
         {
             ApplicationConfiguration.Initialize();
+            Prefs.Load();
+            // Önceki güncellemeden kalan eski exe: eski süreç kapanırken birkaç kez dene
+            Task.Run(async () => { for (int i = 0; i < 10; i++) { Updater.CleanupOld(); await Task.Delay(1000); } });
             Application.Run(new AppFlow());
         }
     }

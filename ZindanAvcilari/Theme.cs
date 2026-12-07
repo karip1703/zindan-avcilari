@@ -96,6 +96,38 @@ namespace ZindanAvcilari
         public static readonly Color AccentDonate = Hex("#7E3FA6");  // bağış
         public static readonly Color AccentMagic = Hex("#1E8A8F");   // yetenek
         public static readonly Color AccentHost = Hex("#3C6E9E");    // oda kur
+        public static readonly Color AccentDiscard = Hex("#5E5A54"); // kart at
+
+        // --- Ana menü: sarmaşık ve meşale
+        public static readonly Color VineStem = Hex("#2C3F1E");
+        public static readonly Color VineLeafDark = Hex("#33552A");
+        public static readonly Color VineLeaf = Hex("#5B8A3C");
+        public static readonly Color VineLeafLight = Hex("#86B35A");
+        public static readonly Color Iron = Hex("#3B3733");
+        public static readonly Color IronLight = Hex("#6E665C");
+        public static readonly Color Wood = Hex("#5A3B1E");
+        public static readonly Color WoodDark = Hex("#2E1E0F");
+        public static readonly Color FlameOuter = Hex("#C2410C");
+        public static readonly Color FlameMid = Hex("#F28C28");
+        public static readonly Color FlameCore = Hex("#FFF0B8");
+        public static readonly Color Cobweb = Hex("#CFC8B8");
+
+        // --- Seçili kart rengi seçenekleri (Ayarlar → Seçili kart rengi)
+        public static readonly (string name, Color color)[] SelectionPresets =
+        {
+            ("Altın", Hex("#E8C766")),
+            ("Kızıl", Hex("#E0473A")),
+            ("Zümrüt", Hex("#4FD08A")),
+            ("Buz Mavisi", Hex("#5EC8F2")),
+            ("Büyü Moru", Hex("#B57BFF")),
+            ("Kemik Beyazı", Hex("#F4F1E8")),
+        };
+
+        /// <summary>Seçili kartın kenar ve parıltı rengi (kullanıcı ayarlar menüsünden değiştirir).</summary>
+        public static Color Selection { get; set; } = Hex("#E8C766");
+
+        /// <summary>Seçili kartın dış parıltısı: varsayılan altında meşale turuncusu, diğerlerinde seçilen renk.</summary>
+        public static Color SelectionGlow => Selection.ToArgb() == SelectionPresets[0].color.ToArgb() ? Torch : Selection;
 
         // --- Kart türleri (daha doygun, karanlık tonlar)
         public static Color KindColor(CardKind k) => k switch

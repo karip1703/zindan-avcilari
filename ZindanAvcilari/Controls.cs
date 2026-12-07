@@ -69,7 +69,7 @@ namespace ZindanAvcilari
             using var path = Theme.RoundRect(r, 8);
 
             // seçili: dışa doğru amber parıltı
-            if (selected) Theme.Glow(g, path, Theme.Torch, Inset, 170);
+            if (selected) Theme.Glow(g, path, Theme.SelectionGlow, Inset, 170);
 
             // gölge
             using (var shadow = Theme.RoundRect(new RectangleF(r.X + 2, r.Y + 2, r.Width, r.Height), 8))
@@ -139,7 +139,7 @@ namespace ZindanAvcilari
             }
 
             // çerçeve: canavar kırmızı, hazine altın; seçiliyse parlak altın
-            using (var pen = new Pen(selected ? Theme.GoldBright : Theme.CardFrame(Card.Kind), selected ? 3f : 2f)) g.DrawPath(pen, path);
+            using (var pen = new Pen(selected ? Theme.Selection : Theme.CardFrame(Card.Kind), selected ? 3f : 2f)) g.DrawPath(pen, path);
             if (!selected && IsTreasure)
                 using (var inner = new Pen(Theme.Alpha(Theme.GoldBright, 90), 1f))
                 using (var ip = Theme.RoundRect(RectangleF.Inflate(r, -3, -3), 6))

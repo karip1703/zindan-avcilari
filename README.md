@@ -15,6 +15,7 @@ Görsel Programlama dersi projesi olarak C# ve Windows Forms (.NET 8) ile yazıl
 4. Diğer oyuncular **Odaya Katıl**'a basıp kodu girer.
 
 İnternet bağlantısı yeterlidir. IP adresi, port açma ya da VPN gerekmez.
+Yeni sürüm çıktığında ana menüdeki **⟳ Güncelle** düğmesi parlar; basınca yeni exe indirilip program yeniden başlar.
 İnternetsiz oynamak için **Tek Bilgisayar** modu da var (bilgisayara karşı ya da aynı bilgisayarda sırayla).
 
 ## 🌐 Online oyun nasıl çalışıyor?
@@ -32,7 +33,7 @@ Görsel Programlama dersi projesi olarak C# ve Windows Forms (.NET 8) ile yazıl
   Her değişiklikten sonra oyunun tam durumunu odaya yayınlar.
 - **Katılanlar** sadece hamle gönderir (ör. "kapıyı tekmele", "şu kartı oyna").
   Kurucu hamleyi kurallara göre kontrol eder; geçersizse oyuncuya uyarı döner.
-- Mesajları KaripTV'nin Supabase Realtime sunucusu taşır. Sunucuda oyun kodu yoktur; sadece aynı oda kodundaki herkese mesajı iletir.
+- Mesajları bir Supabase Realtime sunucusu taşır. Sunucuda oyun kodu yoktur; sadece aynı oda kodundaki herkese mesajı iletir.
 - Bağlantı koparsa program kendiliğinden yeniden bağlanır. Oyundan çıkan oyuncunun yerine bilgisayar geçer; aynı adla tekrar katılırsa koltuğunu geri alır.
 - Kurucu oyunu kapatırsa oyun herkes için biter.
 

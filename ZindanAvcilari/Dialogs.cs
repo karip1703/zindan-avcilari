@@ -7,7 +7,9 @@ namespace ZindanAvcilari
         private readonly List<TextBox> names = new();
         private readonly List<CheckBox> ais = new();
         private readonly List<Panel> rows = new();
+        private readonly DungeonPicker picker;
         public List<(string name, bool ai)> Result { get; private set; }
+        public GameSettings Settings => picker.Settings;
 
         public SetupForm(string firstName = "Oyuncu 1")
         {
@@ -15,7 +17,7 @@ namespace ZindanAvcilari
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(420, 420);
+            ClientSize = new Size(420, 590);
 
             Controls.Add(new TitleLabel("ZİNDAN AVCILARI") { Bounds = new Rectangle(0, 4, 420, 54), Font = Theme.Serif(21f) });
             Controls.Add(new Label { Text = "Oyuncu sayısı (3-6):", Bounds = new Rectangle(30, 65, 160, 25), Font = Theme.Serif(10.5f), ForeColor = Theme.Gold });
@@ -35,7 +37,11 @@ namespace ZindanAvcilari
                 rows.Add(row); names.Add(tb); ais.Add(cb);
             }
 
-            var ok = new DungeonButton("⚔ Oyunu Başlat", Theme.AccentGold) { Bounds = new Rectangle(110, 355, 200, 42), Font = Theme.Serif(12f) };
+            Controls.Add(new OrnateHeader { Text = "ZİNDAN SEÇ", Bounds = new Rectangle(20, 340, 380, 26) });
+            picker = new DungeonPicker { Bounds = new Rectangle(20, 372, 380, 150) };
+            Controls.Add(picker);
+
+            var ok = new DungeonButton("⚔ Oyunu Başlat", Theme.AccentGold) { Bounds = new Rectangle(110, 530, 200, 42), Font = Theme.Serif(12f) };
             ok.Click += (s, e) =>
             {
                 int n = (int)numPlayers.Value;
@@ -128,9 +134,14 @@ namespace ZindanAvcilari
         private const string RulesText =
 @"ZİNDAN AVCILARI — KURALLAR ÖZETİ
 
-AMAÇ: 10. seviyeye ilk ulaşan oyuncu kazanır. Son seviye mutlaka bir canavar öldürerek alınır.
+AMAÇ: Bitiş seviyesine (varsayılan 10) ilk ulaşan oyuncu kazanır. Son seviye mutlaka bir canavar öldürerek alınır.
 
-BAŞLANGIÇ: Herkes 1. seviye İnsan'dır, 4 kapı + 4 hazine kartı alır. Irk, sınıf ve eşya kartlarını hemen oynayabilirsin.
+ZİNDANLAR (oyun başlamadan seçilir, bitiş seviyesi 4-20 arası ayarlanabilir):
+• 🕯 Kolay: canavarlar -2 güç, kaçış 4+, 5 kapı + 5 hazine ile başlanır, hedef 8. seviye.
+• ⚔ Orta: standart kurallar, kaçış 5+, 4 + 4 kart, hedef 10. seviye.
+• 💀 Zor: canavarlar +2 güç, kaçış 6+, 3 + 3 kart, hedef 12. seviye.
+
+BAŞLANGIÇ: Herkes 1. seviye İnsan'dır, zindana göre kapı + hazine kartı alır. Irk, sınıf ve eşya kartlarını hemen oynayabilirsin.
 
 TUR AŞAMALARI
 1) Kapıyı Tekmele: Kapı destesinden kart açılır.
@@ -152,7 +163,8 @@ EŞYALAR
 • 1 başlık, 1 zırh, 1 ayakkabı, 2 tek el (ya da 1 çift el) silah kuşanabilirsin. Aksesuarlar sınırsızdır.
 • Sadece 1 Büyük eşya taşıyabilirsin (Cüceler hariç).
 • Önündeki eşyaya çift tıklayarak kuşan/çıkar. Savaşta eşya değiştirilemez.
-• Satış: Eşyaları seçip 'Sat' — her 1000 altın = 1 seviye. Satışla 10. seviye olunmaz.
+• Kart atma: İstemediğin kartları seçip '🗑 Seçilenleri At' (veya Delete tuşu). Savaşırken atılamaz.
+• Satış: Eşyaları seçip 'Sat' — istediğin kadar satabilirsin, altın kesende birikir. Kesedeki her 1000 altın = 1 seviye. Son seviye satışla alınmaz.
 
 IRKLAR: Elf (kaçmaya +1, yardım edince seviye), Cüce (sınırsız Büyük eşya, 6 kart), Ork (+1 güç), Goblin (satışta %50 fazla).
 SINIFLAR: Barbar (eşitlikte kazanır, 3 karta kadar at → her biri +1 güç), Sihirbaz (3 karta kadar at → kaçmaya +1),

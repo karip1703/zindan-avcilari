@@ -7,6 +7,7 @@ namespace ZindanAvcilari.Net
     {
         public StartMode Mode;
         public List<(string name, bool ai)> LocalSetup;                 // tek bilgisayar
+        public GameSettings Settings;                                    // zindan zorluğu ve bitiş seviyesi
         public NetSession Session;                                       // online
         public List<(string name, string clientId, bool ai)> Seating;   // online, odayı kuran
         public Snapshot FirstState;                                      // online, katılan
@@ -39,11 +40,12 @@ namespace ZindanAvcilari.Net
             ClientSize = new Size(780, 560);
 
             // --- Başlık
-            Controls.Add(new TitleLabel("ZİNDAN AVCILARI") { Bounds = new Rectangle(0, 22, 780, 74), Font = Theme.Serif(34f) });
+            // Başlık ve alt yazı meşalelerin arasında kalır (meşale alanları titreşimle yeniden çizilir)
+            Controls.Add(new TitleLabel("ZİNDAN AVCILARI") { Bounds = new Rectangle(158, 26, 464, 70), Font = Theme.Serif(29f) });
             Controls.Add(new Label
             {
-                Text = "Kapıları tekmele, canavarları yen, 10. seviyeye ilk sen ulaş!",
-                Bounds = new Rectangle(0, 98, 780, 26), ForeColor = Theme.TextDim, Font = Theme.Serif(11f, FontStyle.Italic),
+                Text = "Kapıları tekmele, canavarları yen, bitiş seviyesine ilk sen ulaş!",
+                Bounds = new Rectangle(158, 98, 464, 26), ForeColor = Theme.TextDim, Font = Theme.Serif(11f, FontStyle.Italic),
                 TextAlign = ContentAlignment.MiddleCenter
             });
 
@@ -77,28 +79,137 @@ namespace ZindanAvcilari.Net
             bJoin.Click += (s, e) => StartOnline(host: false);
             gJoin.Controls.Add(bJoin);
 
-            // --- Alt sıra: kurallar, tek bilgisayar, çıkış
-            var bRules = Small("📜 Nasıl Oynanır?", Theme.AccentTurn, 55);
+            // --- Alt sıra: kurallar, tek bilgisayar, güncelleme, çıkış
+            var bRules = Small("📜 Nasıl Oynanır?", Theme.AccentTurn, 30);
             bRules.Click += (s, e) => Dialogs.ShowRules(this);
-            var bLocal = Small("💻 Tek Bilgisayarda Oyna", Theme.AccentDoor, 285);
+            var bLocal = Small("💻 Tek Bilgisayar", Theme.AccentDoor, 214);
             bLocal.Click += (s, e) => StartLocal();
-            var bExit = Small("✕ Çıkış", Theme.AccentDanger, 515);
+            btnUpdate = Small("⟳ Güncelle", Theme.AccentMagic, 398);
+            btnUpdate.Click += async (s, e) => await UpdateAsync();
+            var bExit = Small("✕ Çıkış", Theme.AccentDanger, 582);
             bExit.Click += (s, e) => Close();
-            Controls.AddRange(new Control[] { bRules, bLocal, bExit });
+            Controls.AddRange(new Control[] { bRules, bLocal, btnUpdate, bExit });
 
-            Controls.Add(new Label
+            lblVersion = new Label
             {
-                Text = "Online oyun KaripTV sunucusu üzerinden çalışır; internet bağlantısı yeterli.",
+                Text = $"Sürüm {Updater.CurrentText} · Online oyun için internet bağlantısı yeterli.",
                 Bounds = new Rectangle(0, 525, 780, 22), ForeColor = Theme.TextDim, Font = Theme.Body(8.5f, FontStyle.Italic), TextAlign = ContentAlignment.MiddleCenter
-            });
+            };
+            Controls.Add(lblVersion);
+            Shown += async (s, e) => await CheckUpdateQuietlyAsync();
+        }
+
+        // =================================================================== GÜNCELLEME
+
+        private readonly DungeonButton btnUpdate;
+        private readonly Label lblVersion;
+        private Updater.Release latest;
+        private bool updating;
+
+        /// <summary>Menü açılınca sessizce kontrol eder; yeni sürüm varsa düğme parlar.</summary>
+        private async Task CheckUpdateQuietlyAsync()
+        {
+            try
+            {
+                latest = await Updater.GetLatestAsync();
+                if (IsDisposed || !Updater.IsNewer(latest)) return;
+                btnUpdate.Text = $"⟳ Yeni: {latest.Tag}";
+                btnUpdate.Accent = Theme.Torch;
+                lblVersion.Text = $"Sürüm {Updater.CurrentText} · Yeni sürüm hazır: {latest.Tag} — 'Güncelle' düğmesine bas.";
+                lblVersion.ForeColor = Theme.GoldBright;
+            }
+            catch { /* internet yoksa sessiz kal */ }
+        }
+
+        private async Task UpdateAsync()
+        {
+            if (updating || busy) return;
+            updating = true;
+            string oldText = btnUpdate.Text;
+            try
+            {
+                btnUpdate.Enabled = false;
+                btnUpdate.Text = "Kontrol ediliyor...";
+                latest = await Updater.GetLatestAsync();
+                if (!Updater.IsNewer(latest))
+                {
+                    DungeonMessage.Show(this, $"En güncel sürümü kullanıyorsun ({Updater.CurrentText}).", "Güncelleme", MessageKind.Info);
+                    return;
+                }
+                if (!DungeonMessage.Ask(this, $"Yeni sürüm hazır: {latest.Tag}\nŞu anki sürüm: {Updater.CurrentText}\n\nİndirilip program yeniden başlatılsın mı?",
+                        "Güncelleme Var", MessageKind.Question, "Güncelle", "Sonra"))
+                    return;
+                var progress = new Progress<int>(p => btnUpdate.Text = p >= 0 ? $"İndiriliyor %{p}" : "İndiriliyor...");
+                await Updater.DownloadAndRestartAsync(latest, progress);
+                Application.Exit();   // yeni sürüm başlatıldı
+            }
+            catch (UnauthorizedAccessException)
+            {
+                DungeonMessage.Show(this, "Program bulunduğu klasöre yazamadı.\nExe'yi masaüstü gibi yazılabilir bir klasöre taşıyıp tekrar dene.",
+                    "Güncelleme Başarısız", MessageKind.Error);
+            }
+            catch (Exception ex)
+            {
+                DungeonMessage.Show(this, "Güncelleme yapılamadı:\n" + ex.Message, "Güncelleme Başarısız", MessageKind.Error);
+            }
+            finally
+            {
+                updating = false;
+                if (!IsDisposed)
+                {
+                    btnUpdate.Enabled = true;
+                    btnUpdate.Text = oldText;
+                }
+            }
+        }
+
+        // =================================================================== ZİNDAN ARKA PLANI
+
+        private static readonly PointF[] Torches = { new(48, 112), new(732, 112) };
+        private Bitmap backdrop;
+        private readonly float[] flicker = new float[2], flickerTarget = new float[2], sway = new float[2];
+        private readonly Random flameRnd = new();
+        private System.Windows.Forms.Timer flameTimer;
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            flameTimer = new System.Windows.Forms.Timer { Interval = 80 };
+            flameTimer.Tick += (s, ev) =>
+            {
+                for (int i = 0; i < Torches.Length; i++)
+                {
+                    if (flameRnd.NextDouble() < 0.25) flickerTarget[i] = (float)flameRnd.NextDouble();
+                    flicker[i] += (flickerTarget[i] - flicker[i]) * 0.45f;
+                    sway[i] = sway[i] * 0.6f + (float)(flameRnd.NextDouble() - 0.5) * 4f;
+                    Invalidate(MenuBackdrop.FlameBounds(Torches[i]), false);
+                }
+            };
+            flameTimer.Start();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            flameTimer?.Stop();
+            flameTimer?.Dispose();
+            backdrop?.Dispose();
+            base.OnFormClosed(e);
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
         {
-            base.OnPaintBackground(e);
-            Theme.TorchLight(e.Graphics, new Rectangle(0, -60, ClientSize.Width, 260), 1.1f);
-            Theme.Vignette(e.Graphics, ClientRectangle, 150);
-            Theme.Divider(e.Graphics, 190, 590, 131);
+            if (backdrop == null || backdrop.Size != ClientSize)
+            {
+                backdrop?.Dispose();
+                backdrop = MenuBackdrop.BuildStatic(ClientSize, Torches);
+            }
+            var g = e.Graphics;
+            g.DrawImageUnscaled(backdrop, 0, 0);
+            Theme.TorchLight(g, new Rectangle(140, -60, ClientSize.Width - 280, 240), 0.8f);
+            for (int i = 0; i < Torches.Length; i++)
+                if (e.ClipRectangle.IntersectsWith(MenuBackdrop.FlameBounds(Torches[i])))
+                    MenuBackdrop.DrawTorchFlame(g, Torches[i], flicker[i], sway[i]);
+            Theme.Divider(g, 190, 590, 131);
         }
 
         private BrassGroupBox Group(string title, int x)
@@ -117,7 +228,7 @@ namespace ZindanAvcilari.Net
             new(text, accent) { Bounds = new Rectangle(22, 170, 286, 58), Font = Theme.Serif(14f) };
 
         private DungeonButton Small(string text, Color accent, int x) =>
-            new(text, accent) { Bounds = new Rectangle(x, 466, 210, 40), Font = Theme.Serif(10.5f) };
+            new(text, accent) { Bounds = new Rectangle(x, 466, 168, 40), Font = Theme.Serif(10.5f) };
 
         private bool CheckName()
         {
@@ -143,7 +254,7 @@ namespace ZindanAvcilari.Net
             using var setup = new SetupForm(PlayerName);
             if (setup.ShowDialog(this) != DialogResult.OK) return;
             SaveName();
-            Launched?.Invoke(new Launch { Mode = StartMode.Local, LocalSetup = setup.Result });
+            Launched?.Invoke(new Launch { Mode = StartMode.Local, LocalSetup = setup.Result, Settings = setup.Settings });
         }
 
         /// <summary>Bekleme salonunu açar; oyun başlarsa Launched tetiklenir, vazgeçilirse menüde kalınır.</summary>
@@ -165,7 +276,7 @@ namespace ZindanAvcilari.Net
                 using var lobby = new LobbyForm(s, host ? Seats : 0);
                 if (lobby.ShowDialog(this) != DialogResult.OK) { s.Dispose(); return; }
                 Launched?.Invoke(host
-                    ? new Launch { Mode = StartMode.Host, Session = s, Seating = lobby.Seating }
+                    ? new Launch { Mode = StartMode.Host, Session = s, Seating = lobby.Seating, Settings = lobby.Settings }
                     : new Launch { Mode = StartMode.Join, Session = s, FirstState = lobby.FirstState });
             }
             finally { busy = false; }
@@ -181,11 +292,14 @@ namespace ZindanAvcilari.Net
         private readonly Label lblStatus;
         private readonly GlowCodeLabel lblCode;
         private readonly DungeonButton btnStart, btnCopy;
+        private readonly DungeonPicker picker;
         private readonly List<(string name, string clientId)> joined = new();
         private readonly System.Windows.Forms.Timer helloTimer = new() { Interval = 2500 };
 
         /// <summary>Odayı kuran için: koltuklar (ad, istemci kimliği, bilgisayar mı).</summary>
         public List<(string name, string clientId, bool ai)> Seating { get; private set; }
+        /// <summary>Odayı kuran için: seçilen zindan ve bitiş seviyesi.</summary>
+        public GameSettings Settings => picker.Settings;
         /// <summary>Katılan için: oyunun ilk durumu.</summary>
         public Snapshot FirstState { get; private set; }
 
@@ -197,7 +311,7 @@ namespace ZindanAvcilari.Net
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(420, 420);
+            ClientSize = new Size(420, 590);
 
             Controls.Add(new OrnateHeader { Text = "ODA KODU", Bounds = new Rectangle(110, 4, 200, 26), TextAlign = ContentAlignment.MiddleCenter });
             lblCode = new GlowCodeLabel { Text = session.Code, Bounds = new Rectangle(70, 32, 280, 58) };
@@ -208,12 +322,20 @@ namespace ZindanAvcilari.Net
 
             lblStatus = new Label { Bounds = new Rectangle(20, 127, 380, 40), ForeColor = Theme.Text, Text = "Sunucuya bağlanılıyor..." };
             Controls.Add(lblStatus);
-            list = new ListBox { Bounds = new Rectangle(20, 170, 380, 170), Font = Theme.Body(11f) };
+            list = new ListBox { Bounds = new Rectangle(20, 170, 380, 150), Font = Theme.Body(11f) };
             Controls.Add(list);
+
+            Controls.Add(new OrnateHeader
+            {
+                Text = session.IsHost ? "ZİNDAN SEÇ" : "ZİNDAN (odayı kuran seçer)", Bounds = new Rectangle(20, 330, 380, 26)
+            });
+            picker = new DungeonPicker { Bounds = new Rectangle(20, 362, 380, 150), ReadOnly = !session.IsHost };
+            picker.SettingsChanged += (s, e) => { if (session.IsHost && btnStart.Enabled) BroadcastLobby(); };
+            Controls.Add(picker);
 
             btnStart = new DungeonButton(session.IsHost ? "⚔ Oyunu Başlat" : "Odayı kuranın başlatması bekleniyor...", Theme.AccentGold)
             {
-                Bounds = new Rectangle(20, 355, 380, 46), Enabled = false, Font = Theme.Serif(12f)
+                Bounds = new Rectangle(20, 524, 380, 46), Enabled = false, Font = Theme.Serif(12f)
             };
             btnStart.Click += (s, e) => StartGame();
             Controls.Add(btnStart);
@@ -268,7 +390,8 @@ namespace ZindanAvcilari.Net
 
         private void BroadcastLobby() => session.Send(new NetMessage
         {
-            T = "lobby", Seats = seats, Names = new[] { session.MyName }.Concat(joined.Select(j => j.name)).ToList()
+            T = "lobby", Seats = seats, Names = new[] { session.MyName }.Concat(joined.Select(j => j.name)).ToList(),
+            Settings = picker.Settings
         });
 
         private void OnMessage(NetMessage m)
@@ -304,6 +427,7 @@ namespace ZindanAvcilari.Net
                 if (m.T == "lobby")
                 {
                     helloTimer.Interval = 8000; // kurucu bulundu, daha seyrek haber ver
+                    if (m.Settings != null) picker.Settings = m.Settings;
                     lblStatus.Text = $"Odadasın! Oyuncular ({m.Names?.Count}/{m.Seats}):";
                     list.Items.Clear();
                     foreach (var n in m.Names ?? new()) list.Items.Add((list.Items.Count == 0 ? "👑 " : "🙂 ") + n);

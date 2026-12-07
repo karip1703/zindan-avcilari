@@ -42,7 +42,7 @@ namespace ZindanAvcilari
         // Arayüz elemanları
         private FlowLayoutPanel flowPlayers, flowMonsters, flowHand, flowFront;
         private Label lblInfo, lblPower, lblDeck, lblDice, lblFront, lblStats, lblHandTitle, lblNet;
-        private DungeonButton btnKick, btnTrouble, btnLoot, btnEnd, btnPlay, btnSell, btnDonate, btnAbility, btnHelp, btnResolve;
+        private DungeonButton btnKick, btnTrouble, btnLoot, btnEnd, btnPlay, btnSell, btnDonate, btnDiscard, btnAbility, btnHelp, btnResolve;
         private ComboBox cmbViewer;
         private RichTextBox rtbLog;
         private DiceControl dice;
@@ -61,6 +61,16 @@ namespace ZindanAvcilari
             DoubleBuffered = true;
             BuildUi();
             aiTimer.Tick += AiTick;
+            KeyPreview = true;
+            KeyDown += (s, e) =>
+            {
+                // Delete: seçili kartları at (metin kutusu/liste odaktayken değil)
+                if (e.KeyCode == Keys.Delete && btnDiscard.Enabled && ActiveControl is not (TextBoxBase or ComboBox))
+                {
+                    e.Handled = true;
+                    DiscardSelected();
+                }
+            };
             Shown += (s, e) =>
             {
                 if (this.autoStart != null) StartLocal(this.autoStart);
@@ -77,7 +87,7 @@ namespace ZindanAvcilari
 
         private DungeonButton MakeButton(string text, Color accent, EventHandler click)
         {
-            var b = new DungeonButton(text, accent) { Width = 190, Height = 31, Margin = new Padding(3, 3, 3, 3) };
+            var b = new DungeonButton(text, accent) { Width = 190, Height = 29, Margin = new Padding(3, 2, 3, 2) };
             b.Click += click;
             return b;
         }
@@ -108,6 +118,8 @@ namespace ZindanAvcilari
             mSet.DropDownItems.Add(mSpeed);
             miTakeover = new ToolStripMenuItem("Bir oyuncuyu bilgisayara devret...", null, (s, e) => TakeOver());
             mSet.DropDownItems.Add(miTakeover);
+            mSet.DropDownItems.Add(new ToolStripSeparator());
+            mSet.DropDownItems.Add(BuildSelectionColorMenu());
             menu.Items.Add(mGame);
             menu.Items.Add(mSet);
             menu.Items.Add(new ToolStripMenuItem("Kurallar", null, (s, e) => Dialogs.ShowRules(this)));
@@ -137,6 +149,7 @@ namespace ZindanAvcilari
             btnPlay = MakeButton("▶ Seçili Kartı Oyna", Theme.AccentPlay, (s, e) => PlaySelected());
             btnSell = MakeButton("🪙 Seçilenleri Sat", Theme.AccentGold, (s, e) => SellSelected());
             btnDonate = MakeButton("🎁 Seçilenleri Bağışla", Theme.AccentDonate, (s, e) => DonateSelected());
+            btnDiscard = MakeButton("🗑 Seçilenleri At", Theme.AccentDiscard, (s, e) => DiscardSelected());
             btnAbility = MakeButton("✨ Yetenek Kullan", Theme.AccentMagic, (s, e) => UseAbility());
             dice = new DiceControl { Margin = new Padding(20, 0, 3, 0) };
             lblDice = new Label { AutoSize = false, Width = 150, Height = 60, ForeColor = Theme.Text, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft, Font = Theme.Serif(9.5f) };
@@ -144,7 +157,7 @@ namespace ZindanAvcilari
             left.Controls.AddRange(new Control[]
             {
                 Header("SIRA HAMLELERİ"), btnKick, btnTrouble, btnLoot, btnEnd,
-                Header("KART HAMLELERİ"), btnPlay, btnSell, btnDonate, btnAbility
+                Header("KART HAMLELERİ"), btnPlay, btnSell, btnDonate, btnDiscard, btnAbility
             });
             mid.Controls.Add(left, 0, 0);
 
@@ -222,8 +235,8 @@ namespace ZindanAvcilari
         {
             switch (l.Mode)
             {
-                case StartMode.Local: StartLocal(l.LocalSetup); break;
-                case StartMode.Host: StartHost(l.Session, l.Seating); break;
+                case StartMode.Local: StartLocal(l.LocalSetup, l.Settings); break;
+                case StartMode.Host: StartHost(l.Session, l.Seating, l.Settings); break;
                 case StartMode.Join: StartClient(l.Session, l.FirstState); break;
             }
         }
@@ -255,12 +268,12 @@ namespace ZindanAvcilari
             game.DiceRolled += (p, roll, total, esc) => ShowDice(p.Name, roll, total, esc);
         }
 
-        public void StartLocal(List<(string name, bool ai)> players)
+        public void StartLocal(List<(string name, bool ai)> players, GameSettings settings = null)
         {
             ResetView();
             mode = Mode.Local;
             session = null;
-            game = new Game(players) { PauseForHumans = miPause.Checked, HumanWaitSeconds = 0 };
+            game = new Game(players, settings) { PauseForHumans = miPause.Checked, HumanWaitSeconds = 0 };
             HookLocalEvents();
             BuildPlayerBoxes();
             game.Start();
@@ -268,14 +281,14 @@ namespace ZindanAvcilari
             aiTimer.Start();
         }
 
-        private void StartHost(NetSession s, List<(string name, string clientId, bool ai)> seating)
+        private void StartHost(NetSession s, List<(string name, string clientId, bool ai)> seating, GameSettings settings)
         {
             ResetView();
             mode = Mode.Host;
             session = s;
             session.Received += OnNetMessage;
             session.Lost += OnNetLost;
-            game = new Game(seating.Select(x => (x.name, x.ai))) { PauseForHumans = miPause.Checked, HumanWaitSeconds = 20 };
+            game = new Game(seating.Select(x => (x.name, x.ai)), settings) { PauseForHumans = miPause.Checked, HumanWaitSeconds = 20 };
             for (int i = 0; i < seating.Count; i++) game.Players[i].ClientId = seating[i].clientId;
             myIndex = 0;
             HookLocalEvents();
@@ -318,8 +331,13 @@ namespace ZindanAvcilari
             miTakeover.Visible = mode == Mode.Host;
             miPause.Enabled = mode != Mode.Client;
             Text = "Zindan Avcıları — " + (mode == Mode.Local ? "Tek Bilgisayar" : $"Online Oda {session.Code}" + (mode == Mode.Host ? " (kurucu)" : ""));
-            lblNet.Text = mode == Mode.Local ? "" : $"🌐 Oda: {session.Code}   ";
+            lblNet.Text = NetLabel();
         }
+
+        /// <summary>Menü çubuğunun sağındaki yazı: zindan, hedef seviye ve oda kodu.</summary>
+        private string NetLabel() =>
+            $"{GameSettings.Icon(game.Settings.Difficulty)} {game.Settings.Name()} · Hedef {game.WinLevel}. seviye   " +
+            (mode == Mode.Local ? "" : $"🌐 Oda: {session.Code}   ");
 
         private bool ConfirmLeave() =>
             game == null || game.Phase == Phase.GameOver || mode == Mode.Local ||
@@ -445,7 +463,7 @@ namespace ZindanAvcilari
                     session = fresh;
                     session.Received += OnNetMessage;
                     session.Lost += OnNetLost;
-                    lblNet.Text = $"🌐 Oda: {session.Code}   ";
+                    lblNet.Text = NetLabel();
                     if (mode == Mode.Host) BroadcastState();
                     else session.Send(new NetMessage { T = "hello", Name = session.MyName });
                     return;
@@ -535,7 +553,7 @@ namespace ZindanAvcilari
             if (game?.Phase != Phase.GameOver || gameOverShown || game.Winner == null) return;
             gameOverShown = true;
             aiTimer.Stop();
-            if (DungeonMessage.Ask(this, $"{game.Winner.Name} 10. seviyeye ulaştı ve oyunu kazandı!\n\nAna menüye dönüp yeni bir oyun başlatabilirsin.",
+            if (DungeonMessage.Ask(this, $"{game.Winner.Name} {game.WinLevel}. seviyeye ulaştı ve oyunu kazandı!\n\nAna menüye dönüp yeni bir oyun başlatabilirsin.",
                     "Oyun Bitti", MessageKind.Victory, "Ana Menü", "Masada Kal"))
                 BeginInvoke(() => BackToMenu(true));
         }
@@ -627,10 +645,66 @@ namespace ZindanAvcilari
             var sel = SelectedAll();
             if (sel.Count == 0) { Warn("Satmak için elinden veya önünden eşya seç (birden fazla seçebilirsin)."); return; }
             int total = sel.Sum(c => c.Gold);
-            if (!DungeonMessage.Ask(this, $"{sel.Count} kart, toplam {total} altın. Satılsın mı?\n(Artan altın kaybolur.)", "Eşya Sat",
+            var seller = Viewer;
+            int gain = seller?.Race == RaceType.Goblin ? total * 3 / 2 : total;
+            int purse = (seller?.Gold ?? 0) + gain;
+            if (!DungeonMessage.Ask(this, $"{sel.Count} kart, toplam {gain} altın.\nKesendeki altınla birlikte {purse} altın olacak (her 1000 altın = 1 seviye).\n\nSatılsın mı?", "Eşya Sat",
                     MessageKind.Question, "Sat", "Vazgeç")) return;
             selected.Clear();
             Act(new Intent { A = "sell", Cards = sel.Select(c => c.Id).ToList() });
+        }
+
+        private void DiscardSelected()
+        {
+            var sel = SelectedAll();
+            if (sel.Count == 0) { Warn("Atmak için elinden veya önünden kart seç (birden fazla seçebilirsin)."); return; }
+            string names = string.Join(", ", sel.Take(5).Select(c => c.Name)) + (sel.Count > 5 ? $" ve {sel.Count - 5} kart daha" : "");
+            if (!DungeonMessage.Ask(this, $"{sel.Count} kart atılacak:\n{names}\n\nAtılan kartlar ıskartaya gider, geri alınamaz. Emin misin?",
+                    "Kartları At", MessageKind.Warning, "At", "Vazgeç")) return;
+            selected.Clear();
+            Act(new Intent { A = "discard", Cards = sel.Select(c => c.Id).ToList() });
+        }
+
+        // =================================================================== SEÇİLİ KART RENGİ
+
+        private ToolStripMenuItem BuildSelectionColorMenu()
+        {
+            var root = new ToolStripMenuItem("Seçili kart rengi");
+            foreach (var (name, color) in Theme.SelectionPresets)
+            {
+                var c = color;
+                root.DropDownItems.Add(new ToolStripMenuItem(name, Swatch(c), (s, e) => SetSelectionColor(c)) { Tag = c });
+            }
+            root.DropDownItems.Add(new ToolStripSeparator());
+            root.DropDownItems.Add("Özel renk seç...", null, (s, e) =>
+            {
+                using var dlg = new ColorDialog { Color = Theme.Selection, FullOpen = true };
+                if (dlg.ShowDialog(this) == DialogResult.OK) SetSelectionColor(dlg.Color);
+            });
+            // Menü açılınca o anki rengin yanına tik koy
+            root.DropDownOpening += (s, e) =>
+            {
+                foreach (var item in root.DropDownItems.OfType<ToolStripMenuItem>())
+                    item.Checked = item.Tag is Color tc && tc.ToArgb() == Theme.Selection.ToArgb();
+            };
+            return root;
+        }
+
+        private static Bitmap Swatch(Color c)
+        {
+            var bmp = new Bitmap(16, 16);
+            using var g = Graphics.FromImage(bmp);
+            using (var b = new SolidBrush(c)) g.FillRectangle(b, 1, 1, 14, 14);
+            using (var p = new Pen(Theme.GoldDark)) g.DrawRectangle(p, 1, 1, 13, 13);
+            return bmp;
+        }
+
+        private void SetSelectionColor(Color c)
+        {
+            Theme.Selection = Color.FromArgb(255, c);
+            Prefs.Save();
+            foreach (var panel in new Control[] { flowHand, flowFront, flowMonsters })
+                foreach (Control card in panel.Controls) card.Invalidate();
         }
 
         private void DonateSelected()
@@ -852,7 +926,7 @@ namespace ZindanAvcilari
             if (p == null) { flowFront.ResumeLayout(); return; }
             bool mine = p == Viewer;
             lblFront.Text = $"🛡 {p.Name} — önündeki kartlar" + (mine ? "  (çift tık: kuşan/çıkar)" : "  (sadece görüntüleme)");
-            lblStats.Text = $"Seviye {p.Level} · Güç {p.BaseStrength} (eşya +{p.GearBonus}) · Kaçma +{p.FleeBonusTotal} · Büyük eşya {p.BigCount}/{(p.MaxBig > 9 ? "∞" : p.MaxBig.ToString())}"
+            lblStats.Text = $"Seviye {p.Level}/{game.WinLevel} · 💰 Kese {p.Gold} altın · Güç {p.BaseStrength} (eşya +{p.GearBonus}) · Kaçma +{p.FleeBonusTotal} · Büyük eşya {p.BigCount}/{(p.MaxBig > 9 ? "∞" : p.MaxBig.ToString())}"
                             + (p.NextCombatPenalty > 0 ? $" · Lanet -{p.NextCombatPenalty}" : "");
             if (p.RaceCard != null) flowFront.Controls.Add(new CardControl(p.RaceCard, 0.85f));
             if (p.ClassCard != null) flowFront.Controls.Add(new CardControl(p.ClassCard, 0.85f));
@@ -888,6 +962,7 @@ namespace ZindanAvcilari
             btnPlay.Enabled = canAct && selHand == 1;
             btnSell.Enabled = humanTurn && c == null && selAll > 0;
             btnDonate.Enabled = humanTurn && c == null && selHand > 0;
+            btnDiscard.Enabled = canAct && selAll > 0 && !v.Dead && (c == null || !c.Fighters.Contains(v));
             btnAbility.Enabled = canAct && c != null && c.Fighters.Contains(v)
                                  && (v.Class == ClassType.Barbar || v.Class == ClassType.Sihirbaz) && selAll == 1;
             btnHelp.Enabled = canAct && c != null && c.Fighter == v && c.Helper == null && game.PendingHelp == null;

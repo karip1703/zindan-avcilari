@@ -53,6 +53,12 @@ namespace ZindanAvcilari
         public bool PauseForHumans = true;
         public readonly Random Rng = new();
 
+        /// <summary>Zindan zorluğu ve bitiş seviyesi.</summary>
+        public GameSettings Settings = new();
+        public int WinLevel => Settings.WinLevel;
+        /// <summary>Kartla veya satışla çıkılabilecek en yüksek seviye (son seviye canavarla alınır).</summary>
+        public int MaxBoughtLevel => WinLevel - 1;
+
         private List<Card> doorDeck = new(), treasureDeck = new();
         private readonly List<Card> doorDiscard = new(), treasureDiscard = new();
 
@@ -66,8 +72,9 @@ namespace ZindanAvcilari
         public event Action<string> Logged;
         public event Action<Player, int, int, bool> DiceRolled;   // oyuncu, zar, toplam, kaçtı mı
 
-        public Game(IEnumerable<(string name, bool ai)> setup)
+        public Game(IEnumerable<(string name, bool ai)> setup, GameSettings settings = null)
         {
+            Settings = GameSettings.Clamp(settings);
             foreach (var (name, ai) in setup) Players.Add(new Player { Name = name, IsAI = ai });
         }
 
@@ -82,13 +89,15 @@ namespace ZindanAvcilari
         {
             doorDeck = Shuffle(CardDatabase.CreateDoorDeck());
             treasureDeck = Shuffle(CardDatabase.CreateTreasureDeck());
+            int n = Settings.StartCards;
             foreach (var p in Players)
             {
-                DrawTo(p, DeckType.Door, 4);
-                DrawTo(p, DeckType.Treasure, 4);
+                DrawTo(p, DeckType.Door, n);
+                DrawTo(p, DeckType.Treasure, n);
             }
             CurrentIndex = Rng.Next(Players.Count);
-            Log($"Oyun başladı! Herkese 4 kapı + 4 hazine kartı dağıtıldı. Zar atıldı, ilk oyuncu: {Current.Name}");
+            Log($"{GameSettings.Icon(Settings.Difficulty)} {Settings.Name()} — kazanmak için {WinLevel}. seviyeye ulaş! ({Settings.Describe()})");
+            Log($"Oyun başladı! Herkese {n} kapı + {n} hazine kartı dağıtıldı. Zar atıldı, ilk oyuncu: {Current.Name}");
             BeginTurn();
         }
 
@@ -142,9 +151,10 @@ namespace ZindanAvcilari
             if (cur.NeedsRevive)
             {
                 cur.NeedsRevive = false;
-                DrawTo(cur, DeckType.Door, 4);
-                DrawTo(cur, DeckType.Treasure, 4);
-                Log($"{cur.Name} yeni bir karakterle döndü ve 4 kapı + 4 hazine çekti.");
+                int n = Settings.StartCards;
+                DrawTo(cur, DeckType.Door, n);
+                DrawTo(cur, DeckType.Treasure, n);
+                Log($"{cur.Name} yeni bir karakterle döndü ve {n} kapı + {n} hazine çekti.");
             }
         }
 
@@ -230,7 +240,7 @@ namespace ZindanAvcilari
 
         public int MonsterPower(MonsterInPlay m)
         {
-            int v = m.Card.Level + m.EnhancerBonus;
+            int v = Math.Max(1, m.Card.Level + Settings.MonsterBonus) + m.EnhancerBonus;
             if (m.Card.VsBonus != 0 && Combat != null && Combat.Fighters.Any(f =>
                     (m.Card.VsRace != RaceType.None && f.Race == m.Card.VsRace) ||
                     (m.Card.VsClass != ClassType.None && f.Class == m.Card.VsClass)))
@@ -368,7 +378,7 @@ namespace ZindanAvcilari
                 if (c.Helper == null && c.Fighter.Class == ClassType.Ozan) tr++;
                 c.Fighter.Level += levels;
                 Log($"★ ZAFER! {c.Fighter.Name} tarafı ({pp}) canavarı ({mp}) yendi. +{levels} seviye → Seviye {c.Fighter.Level}");
-                if (c.Helper != null && c.Helper.Race == RaceType.Elf && c.Helper.Level < 9)
+                if (c.Helper != null && c.Helper.Race == RaceType.Elf && c.Helper.Level < MaxBoughtLevel)
                 {
                     c.Helper.Level++;
                     Log($"{c.Helper.Name} bir Elf olduğu için yardım ederek seviye atladı.");
@@ -383,7 +393,7 @@ namespace ZindanAvcilari
                 if (share > 0) c.Helper.Hand.AddRange(loot.Skip(loot.Count - share));
                 c.Fighter.Hand.AddRange(loot.Take(loot.Count - share));
                 Log($"{c.Fighter.Name} {loot.Count - share} hazine aldı" + (share > 0 ? $", {c.Helper.Name} {share} hazine aldı." : "."));
-                if (c.Fighter.Level >= 10) Winner = c.Fighter;
+                if (c.Fighter.Level >= WinLevel) Winner = c.Fighter;
             }
             else
             {
@@ -397,7 +407,7 @@ namespace ZindanAvcilari
                         if (m.Card.NoPursueLevel >= f.Level) { Log($"{m.Card.Name}, {f.Name} ile uğraşmaya tenezzül etmedi."); continue; }
                         int roll = Rng.Next(1, 7);
                         int bonus = f.FleeBonusTotal + m.Card.FleeModifier + c.FleeMagic.GetValueOrDefault(f);
-                        bool esc = roll + bonus >= 5;
+                        bool esc = roll + bonus >= Settings.EscapeTarget;
                         DiceRolled?.Invoke(f, roll, roll + bonus, esc);
                         Log($"🎲 {f.Name} zar attı: {roll}{(bonus != 0 ? $" {bonus:+0;-0} = {roll + bonus}" : "")} → {(esc ? "KAÇTI!" : "YAKALANDI!")} ({m.Card.Name})");
                         if (!esc)
@@ -421,7 +431,7 @@ namespace ZindanAvcilari
             if (Winner != null)
             {
                 Phase = Phase.GameOver;
-                Log($"🏆 {Winner.Name} 10. seviyeye ulaştı ve OYUNU KAZANDI!");
+                Log($"🏆 {Winner.Name} {WinLevel}. seviyeye ulaştı ve OYUNU KAZANDI!");
             }
             else Phase = Phase.TurnEnd;
         }
@@ -513,7 +523,7 @@ namespace ZindanAvcilari
                 case CardKind.LevelUp:
                     target ??= p;
                     if (target.Dead) return "Ölü oyuncular seviye atlayamaz.";
-                    if (target.Level >= 9) return "Kartla 10. seviyeye çıkılamaz; son seviye canavar öldürerek alınır.";
+                    if (target.Level >= MaxBoughtLevel) return $"Kartla {WinLevel}. seviyeye çıkılamaz; son seviye canavar öldürerek alınır.";
                     p.Hand.Remove(c);
                     Discard(c);
                     target.Level++;
@@ -531,15 +541,33 @@ namespace ZindanAvcilari
             if (cards.Count == 0) return "Satmak için kart seç.";
             if (cards.Any(x => !p.Hand.Contains(x) && !p.Carried.Contains(x))) return "Sadece kendi kartlarını satabilirsin.";
             if (cards.Any(x => x.Gold <= 0)) return "Sadece altın değeri olan hazineleri satabilirsin.";
-            if (p.Level >= 9) return "Eşya satarak 10. seviyeye çıkamazsın.";
             int total = cards.Sum(x => x.Gold);
             if (p.Race == RaceType.Goblin) total = total * 3 / 2;
-            int lv = total / 1000;
-            if (lv == 0) return $"Seçilenler toplam {total} altın. Seviye için en az 1000 altın gerekir.";
             foreach (var x in cards) RemoveFromPlayer(p, x);
+            p.Gold += total;
             int old = p.Level;
-            p.Level = Math.Min(9, p.Level + lv);
-            Log($"{p.Name} {cards.Count} eşyayı {total} altına sattı ve {p.Level - old} seviye atladı → Seviye {p.Level}");
+            // Kesedeki her 1000 altın 1 seviye; son seviye satışla alınamaz, artan altın kesede kalır
+            while (p.Gold >= 1000 && p.Level < MaxBoughtLevel)
+            {
+                p.Gold -= 1000;
+                p.Level++;
+            }
+            Log($"{p.Name} {cards.Count} eşyayı {total} altına sattı" +
+                (p.Level > old ? $" ve {p.Level - old} seviye atladı → Seviye {p.Level}." : ".") +
+                $" Kesede {p.Gold} altın var.");
+            return null;
+        }
+
+        /// <summary>Oyuncu seçtiği kartları atar (ıskartaya çıkarır). Savaşan oyuncu savaş bitene kadar atamaz.</summary>
+        public string DiscardCards(Player p, List<Card> cards)
+        {
+            if (Phase == Phase.GameOver) return "Oyun bitti.";
+            if (p.Dead) return "Ölüler kart atamaz.";
+            if (Combat != null && Combat.Fighters.Contains(p)) return "Savaşırken kart atamazsın; önce savaşı bitir.";
+            if (cards.Count == 0) return "Atmak için kart seç.";
+            if (cards.Any(x => !p.Hand.Contains(x) && !p.Carried.Contains(x))) return "Sadece kendi kartlarını atabilirsin.";
+            foreach (var x in cards) RemoveFromPlayer(p, x);
+            Log($"🗑 {p.Name} {cards.Count} kartı attı: {string.Join(", ", cards.Select(x => x.Name))}");
             return null;
         }
 
@@ -711,6 +739,7 @@ namespace ZindanAvcilari
             t.Equipped.Clear();
             t.Dead = true;
             t.NeedsRevive = true;
+            t.Gold = 0;
             foreach (var o in Players.Where(o => o != t && !o.Dead).OrderByDescending(o => o.Level).ThenBy(_ => Rng.Next()).ToList())
             {
                 if (pool.Count == 0) break;

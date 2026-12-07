@@ -89,17 +89,17 @@ namespace ZindanAvcilari
             p.AutoEquip();
 
             foreach (var lu in p.Hand.Where(x => x.Kind == CardKind.LevelUp).ToList())
-                if (p.Level < 9) g.Play(p, lu);
+                if (p.Level < g.MaxBoughtLevel) g.Play(p, lu);
 
             // Kullanılmayan eşyaları satarak seviye atla
-            if (p.Level < 9)
+            if (p.Level < g.MaxBoughtLevel)
             {
                 var sellable = p.Carried.Where(x => !p.Equipped.Contains(x))
                     .Concat(p.Hand.Where(x => x.Kind == CardKind.Item))
                     .Where(x => x.Gold > 0).ToList();
                 int total = sellable.Sum(x => x.Gold);
                 if (p.Race == RaceType.Goblin) total = total * 3 / 2;
-                if (total >= 1000) g.Sell(p, sellable);
+                if (p.Gold + total >= 1000) g.Sell(p, sellable);   // en az bir seviye getirecekse sat
             }
         }
 
@@ -187,7 +187,7 @@ namespace ZindanAvcilari
         public static bool WillHelp(Game g, Player helper, int share)
         {
             var c = g.Combat;
-            if (c.Fighter.Level >= 8) return false;               // kazanmaya yakın birine yardım etmez
+            if (c.Fighter.Level >= g.WinLevel - 2) return false;               // kazanmaya yakın birine yardım etmez
             if (g.PlayerPower() + helper.BaseStrength + 3 < g.MonstersPower()) return false; // umutsuz savaş
             bool worth = share >= 1 || helper.Race == RaceType.Elf;
             return R.NextDouble() < (worth ? 0.85 : 0.2);
@@ -198,7 +198,7 @@ namespace ZindanAvcilari
             var c = g.Combat;
             if (c == null || !g.PlayerWinning()) return false;
             var f = c.Fighter;
-            bool threat = f.Level >= 7 || f.Level > o.Level + 1 || R.NextDouble() < 0.3;
+            bool threat = f.Level >= g.WinLevel - 3 || f.Level > o.Level + 1 || R.NextDouble() < 0.3;
             if (!threat) return false;
 
             var enh = o.Hand.Where(x => x.Kind == CardKind.Enhancer && x.Bonus > 0).OrderByDescending(x => x.Bonus).FirstOrDefault();

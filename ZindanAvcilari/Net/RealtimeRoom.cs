@@ -11,7 +11,7 @@ namespace ZindanAvcilari.Net
     /// </summary>
     public sealed class RealtimeRoom : IDisposable
     {
-        // KaripTV'nin Supabase projesi. Bu anahtar "publishable" (herkese açık) anahtardır, gizli değildir.
+        // Mesajları taşıyan Supabase projesi. Bu anahtar "publishable" (herkese açık) anahtardır, gizli değildir.
         private const string Endpoint = "wss://addybsbajyvbdebibltc.supabase.co/realtime/v1/websocket";
         private const string ApiKey = "sb_publishable_lmkfMQuLEUhgQdfkx_xpIg_lCN3iWNw";
 

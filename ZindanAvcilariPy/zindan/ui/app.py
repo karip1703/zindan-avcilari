@@ -19,8 +19,25 @@ from .widgets import DButton, divider, rounded_rect, title_text
 
 BACKDROP = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         "resimler", "menu-arka-plan.png")
+ICON = os.path.join(os.path.dirname(BACKDROP), "simge.ico")
 MENU_W, MENU_H = 780, 560
 GROUP_BG = "#191612"
+
+
+def set_icon(root):
+    """Pencere ve görev çubuğu simgesini ayarlar (açılacak diğer pencereler için de geçerli olur)."""
+    if not updater.is_frozen():
+        # "python main.py" ile çalışınca Windows görev çubuğunda Python'un simgesini göstermesin
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ZindanAvcilari.Python")
+        except (ImportError, AttributeError, OSError):
+            pass
+    try:
+        root.iconbitmap(default=ICON)
+        return True
+    except tk.TclError:
+        return False   # simge bulunamadı ya da işletim sistemi .ico desteklemiyor: varsayılan simge kalır
 
 
 class Torch:
@@ -347,6 +364,7 @@ class App:
         if prefs.data.get("selection"):
             th.selection = prefs.data["selection"]
         self.root = tk.Tk()
+        set_icon(self.root)
         self.root.configure(bg=th.STONE_DARK)
         self.root.protocol("WM_DELETE_WINDOW", self.quit)
         style = ttk.Style(self.root)

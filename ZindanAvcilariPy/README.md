@@ -33,7 +33,7 @@ python -m unittest discover tests
 ```
 main.py                 başlatma dosyası
 kartlar/                kart resimleri (PNG, dosya adı kartın adı: dev-orumcek.png)
-resimler/               arka planlar: ana menü, oyun masasının taş duvarı, savaş alanının zemini, kart panelleri, köşe süsleri
+resimler/               arka planlar: ana menü, oyun masasının taş duvarı, savaş alanının zemini, kart panelleri, köşe süsleri; programın simgesi (simge.ico)
 tests/test_game.py      oyun motorunun testleri
 zindan/
   lang.py               dil desteği ve kart adlarının İngilizce karşılıkları

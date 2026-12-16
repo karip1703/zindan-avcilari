@@ -5,7 +5,7 @@
 
 import sys
 
-from zindan.ui.app import App
+from zindan.ui.app import App, set_icon
 
 
 def selftest():
@@ -19,6 +19,8 @@ def selftest():
     missing = [c.name for c in create_door_deck() + create_treasure_deck() if art.get(c.name) is None]
     missing += [n for n in ("menu-arka-plan", "masa-duvar", "masa-zemin", "masa-panel", "masa-sol-ust", "masa-sag-ust")
                 if backdrop.image(n) is None]
+    if not set_icon(root):
+        missing.append("simge.ico")
     root.destroy()
     return 1 if missing else 0
 

@@ -29,12 +29,10 @@ def step(g):
             if g.pause_for_humans and any(not h.is_ai and not h.dead for h in g.players):
                 c.waiting_humans = True
                 c.waiting_since = time.monotonic()
+                g.ask_finish(c)
                 if g.human_wait_seconds > 0:
-                    g.log(B(f"İnsan oyuncular bu savaşa {g.human_wait_seconds} saniye içinde müdahale edebilir ('Savaşı Bitir' ile hemen bitirilebilir).",
-                            f"Human players have {g.human_wait_seconds} seconds to interfere with this fight ('Resolve Combat' ends it right away)."))
-                else:
-                    g.log(B("İnsan oyuncular bu savaşa müdahale edebilir. Hazır olunca 'Savaşı Bitir'e basın.",
-                            "Human players can interfere with this fight. Press 'Resolve Combat' when ready."))
+                    g.log(B(f"Cevap verilmezse savaş {g.human_wait_seconds} saniye sonra kendiliğinden biter.",
+                            f"If nobody answers, the combat ends by itself in {g.human_wait_seconds} seconds."))
                 return True
         if c.waiting_humans:
             if g.human_wait_seconds <= 0 or time.monotonic() - c.waiting_since < g.human_wait_seconds:

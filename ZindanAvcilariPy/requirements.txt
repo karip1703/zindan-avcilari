@@ -1,0 +1,14 @@
+# Zindan Avcıları — Python sürümü
+#
+# Kurulum:     python -m pip install -r requirements.txt
+# Çalıştırma:  python main.py
+# Testler:     python -m unittest discover tests
+#
+# Gereken: Python 3.10 veya daha yeni.
+# Arayüz pygame-ce ile çizilir. Oyunun geri kalanı (kurallar, bilgisayar oyuncuları, çevrim içi oyun için
+# WebSocket, güncelleme) yalnızca Python'un standart kütüphanesini kullanır.
+
+pygame-ce>=2.5
+
+# Yalnızca tek dosyalık .exe üretmek için (oyunu çalıştırmak için gerekmez):
+# pyinstaller

@@ -37,10 +37,10 @@ class CardTests(unittest.TestCase):
             self.assertFalse(has_turkish(c.describe(True)), c.name)
 
     def test_every_card_has_picture(self):
-        from zindan.ui.art import file_key
-        files = {os.path.splitext(f)[0] for f in os.listdir(KARTLAR)}
+        from zindan.gui.assets import key
+        files = {key(os.path.splitext(f)[0]) for f in os.listdir(KARTLAR)}
         for c in self.cards:
-            self.assertIn(file_key(c.name), files, c.name)
+            self.assertIn(key(c.name), files, c.name)
 
 
 class GameTests(unittest.TestCase):
@@ -96,6 +96,46 @@ class GameTests(unittest.TestCase):
         p.hand.append(card)
         self.assertIsNotNone(g.play(p, card))
         self.assertEqual(p.level, 4)
+
+    def test_combat_needs_everyones_ok(self):
+        """'Savaşı Bitir' diğer insanlara sorulur; biri kart oynarsa soru iptal olur, herkes onaylayınca savaş biter."""
+        g = Game([("A", False), ("B", False), ("C", False)], seed=5)
+        g.start()
+        a, b, c = g.players
+        g.current_index = 0
+        door = create_door_deck()
+        monster = next(x for x in door if x.kind == CardKind.MONSTER and x.level == 1)
+        boost = next(x for x in door if x.kind == CardKind.ENHANCER and x.bonus > 0)
+        b.hand.append(boost)
+        g._start_combat(monster)
+        self.assertIsNone(g.human_resolve(a))
+        self.assertIsNotNone(g.combat)                                  # savaş hemen bitmez
+        self.assertEqual(g.combat.finish_pending, [b, c])
+        self.assertIsNotNone(g.human_resolve(a))                        # cevap beklenirken yeniden basılamaz
+        self.assertIsNone(g.play(b, boost, on_monster=g.combat.monsters[0]))
+        self.assertIsNone(g.combat.finish_pending)                      # müdahale soruyu iptal etti
+        self.assertIsNone(g.human_resolve(a))
+        r = g.combat.finish_round
+        g.allow_finish(c)
+        self.assertEqual(g.combat.finish_pending, [b])
+        self.assertEqual(g.combat.finish_round, r)
+        g.allow_finish(b)
+        self.assertIsNone(g.combat)                                     # herkes onayladı: savaş bitti
+
+    def test_computer_fight_waits_for_humans(self):
+        g = Game([("Bot", True), ("A", False), ("B", False)], seed=2)
+        g.pause_for_humans = True
+        g.human_wait_seconds = 0
+        g.start()
+        g.current_index = 0
+        monster = next(x for x in create_door_deck() if x.kind == CardKind.MONSTER and x.level == 1)
+        g._start_combat(monster)
+        self.assertTrue(ai.step(g))
+        self.assertEqual(g.combat.finish_pending, g.players[1:])
+        g.allow_finish(g.players[1])
+        self.assertTrue(ai.step(g))                                     # B henüz cevap vermedi
+        g.allow_finish(g.players[2])
+        self.assertIsNone(g.combat)
 
 
 if __name__ == "__main__":

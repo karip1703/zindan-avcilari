@@ -1,3 +1,3 @@
-"""Zindan Avcıları — kart oyunu (Python / Tkinter sürümü)."""
+"""Zindan Avcıları — kart oyunu (Python / Pygame sürümü)."""
 
-__version__ = "1.6.1"
+__version__ = "1.7.0"

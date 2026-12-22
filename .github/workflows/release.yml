@@ -32,12 +32,17 @@ jobs:
           $code = python -c "import zindan; print(zindan.__version__)"
           if ($tag -ne $code) { throw "Etiket ($tag) ile zindan/__init__.py içindeki sürüm ($code) farklı." }
 
-      - name: Testler
+      - name: Gerekli paketler
+        run: python -m pip install -r requirements.txt pyinstaller
+
+      - name: Testler (arayüz görünmez ekranda denenir)
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: dummy
         run: python -m unittest discover -s tests -v
 
       - name: Paketle (tek dosya, Python kurulumu gerektirmez)
         run: |
-          python -m pip install pyinstaller
           python -m PyInstaller --noconfirm --onefile --windowed --name ZindanAvcilari --icon "resimler/simge.ico" `
             --add-data "kartlar;kartlar" --add-data "resimler;resimler" main.py
 

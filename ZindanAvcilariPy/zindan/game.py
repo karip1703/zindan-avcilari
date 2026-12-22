@@ -1,4 +1,4 @@
-"""Oyun kurallarını uygulayan motor. Arayüzden bağımsızdır: Tkinter'i hiç bilmez.
+"""Oyun kurallarını uygulayan motor. Arayüzden bağımsızdır: ekran kütüphanesini hiç bilmez.
 
 Arayüz, oyuncunun yaptığı hamleleri ``Game`` sınıfının metotlarıyla yapar.
 Hamle geçersizse metot bir hata metni döndürür, geçerliyse ``None`` döner.
@@ -13,6 +13,8 @@ from .cards import create_door_deck, create_treasure_deck
 from .lang import B, card_name
 from .models import (Bad, CardKind, CharClass, DeckType, GameSettings, Phase, Player, Race, Slot,
                      bad_text, kind_name, signed, slot_name)
+
+FINISH_WAIT = 60      # "Bitirebilir miyim?" sorusuna cevap için saniye
 
 
 class MonsterInPlay:
@@ -47,6 +49,10 @@ class Combat:
         self.interference_done = False
         self.waiting_humans = False
         self.waiting_since = 0.0
+        self.finish_pending = None     # "Bitirebilir miyim?" sorusunun cevabını henüz vermemiş insanlar
+        self.finish_since = 0.0
+        self.finish_round = 0          # her yeni soruda artar (arayüz aynı soruyu iki kez sormasın)
+        self.mirror_finish_left = 0    # katılanda: odayı kurandan gelen kalan süre
 
     @property
     def fighters(self):
@@ -84,6 +90,7 @@ class Game:
         self.rng = random.Random(seed)
         self._door_deck, self._treasure_deck = [], []
         self._door_discard, self._treasure_discard = [], []
+        self.finish_serial = 0          # "Bitirebilir miyim?" sorularının sayacı (oyun boyunca artar)
         self.on_log = []               # f(satır) — iki dilli günlük satırı
         self.on_dice = []              # f(oyuncu, zar, toplam, kaçtı_mı)
 
@@ -321,6 +328,9 @@ class Game:
             return None
         c.helper = p
         c.helper_share = h.share
+        if c.finish_pending:
+            c.finish_pending = [o for o in c.finish_pending if o is not p]
+            self._combat_changed(p)
         self.log(B(f"{p.name}, {h.share} hazine karşılığında savaşa yardıma geldi! (güç +{p.base_strength})",
                    f"{p.name} joins the fight for {h.share} treasure! (strength +{p.base_strength})"))
         return None
@@ -333,7 +343,77 @@ class Game:
                        f"{h.helper.name} didn't answer the help request (counted as a refusal)."))
             self.pending_help = None
             return True
+        c = self.combat
+        if c is not None and c.finish_pending:
+            # bilgisayara dönen ya da ölen oyuncunun cevabı beklenmez
+            gone = [o for o in c.finish_pending if o.is_ai or o.dead or o not in self.players]
+            late = not c.fighter.is_ai and time.monotonic() - c.finish_since > FINISH_WAIT
+            if late:
+                self.log(B(f"{', '.join(o.name for o in c.finish_pending)} {FINISH_WAIT} saniyede cevap vermedi; savaş bitiyor.",
+                           f"{', '.join(o.name for o in c.finish_pending)} didn't answer in {FINISH_WAIT} seconds; the combat ends."))
+                gone = list(c.finish_pending)
+            if gone:
+                c.finish_pending = [o for o in c.finish_pending if o not in gone]
+                if not c.finish_pending:
+                    self._finish_now()
+                return True
         return False
+
+    # --- "Bitirebilir miyim?": savaş, diğer oyuncular onay vermeden bitmez
+
+    def _humans_to_ask(self, c):
+        return [o for o in self.players if not o.is_ai and not o.dead and o not in c.fighters]
+
+    def ask_finish(self, c):
+        """Diğer insan oyunculara savaşın bitip bitemeyeceğini sorar. Sorulacak kimse yoksa False döner."""
+        others = self._humans_to_ask(c)
+        if not others:
+            return False
+        c.finish_pending = others
+        c.finish_since = time.monotonic()
+        self.finish_serial += 1
+        c.finish_round = self.finish_serial
+        self.log(B(f"❓ {c.fighter.name} savaşı bitirmek istiyor. Bekleniyor: {', '.join(o.name for o in others)} "
+                   f"(araya kart oynayabilir ya da 'Bitirebilir' diyebilir).",
+                   f"❓ {c.fighter.name} wants to resolve the combat. Waiting for: {', '.join(o.name for o in others)} "
+                   f"(they may play cards first, or say 'Go ahead')."))
+        return True
+
+    def allow_finish(self, p):
+        """p oyuncusu 'Bitirebilir' dedi."""
+        c = self.combat
+        if c is None or not c.finish_pending or p not in c.finish_pending:
+            return None                    # soru çoktan kapandı (zaman aşımı, iptal): sessizce geç
+        c.finish_pending.remove(p)
+        self.log(B(f"✔ {p.name}: bitirebilirsin.", f"✔ {p.name}: go ahead."))
+        if not c.finish_pending:
+            self._finish_now()
+        return None
+
+    def _finish_now(self):
+        c = self.combat
+        if c is None:
+            return
+        c.finish_pending = None
+        if c.fighter.is_ai:
+            ai.react(self)
+        self.resolve_combat()
+
+    def _combat_changed(self, p):
+        """Soru açıkken biri savaşı değiştirdi: herkesin yeniden düşünebilmesi için soru yenilenir."""
+        c = self.combat
+        if c is None or not c.finish_pending:
+            return
+        if c.fighter.is_ai:
+            c.finish_pending = self._humans_to_ask(c)       # bilgisayarın savaşı: herkes yeniden onay verir
+            self.finish_serial += 1
+            c.finish_round = self.finish_serial
+            self.log(B(f"{p.name} savaşa müdahale etti; herkesin yeniden 'Bitirebilir' demesi gerekiyor.",
+                       f"{p.name} interfered; everyone has to say 'Go ahead' again."))
+        else:
+            c.finish_pending = None
+            self.log(B(f"{p.name} savaşa müdahale etti! {c.fighter.name}, durumu değerlendirip yeniden 'Savaşı Bitir'e basmalı.",
+                       f"{p.name} interfered with the fight! {c.fighter.name} should rethink and press 'Resolve Combat' again."))
 
     def human_resolve(self, p):
         """Bir insan oyuncu 'Savaşı Bitir'e bastı."""
@@ -345,19 +425,31 @@ class Game:
         if not c.fighter.is_ai:
             if p is not c.fighter:
                 return B("Savaşı sadece savaşan oyuncu bitirebilir.", "Only the fighting player can resolve the combat.")
+            if c.finish_pending:
+                return B("Diğer oyuncuların cevabı bekleniyor.", "Waiting for the other players to answer.")
             if not c.interference_done and self.interference_round() > 0:
                 return B("Rakipler savaşa müdahale etti! Günlüğe bak, durumu değerlendir ve tekrar 'Savaşı Bitir'e bas.",
                          "Your rivals interfered with the fight! Check the log, rethink, and press 'Resolve Combat' again.")
+            if self.ask_finish(c):
+                return None
         else:
             if not c.waiting_humans:
                 return B("Bilgisayar oyuncusu henüz hazırlanıyor.", "The computer player is still getting ready.")
             if p.is_ai or p.dead:
                 return B("Bu savaşı bitiremezsin.", "You can't resolve this combat.")
+            if c.finish_pending:
+                return self.allow_finish(p)
             ai.react(self)
         self.resolve_combat()
         return None
 
     def use_ability(self, p, card):
+        err = self._use_ability(p, card)
+        if err is None:
+            self._combat_changed(p)
+        return err
+
+    def _use_ability(self, p, card):
         c = self.combat
         if c is None:
             return B("Sınıf yetenekleri savaşta kullanılır.", "Class abilities are used in combat.")
@@ -472,6 +564,13 @@ class Game:
     # ------------------------------------------------------------ kart oynama
 
     def play(self, p, c, target=None, extra=None, on_monster=None):
+        in_combat = self.combat is not None
+        err = self._play(p, c, target, extra, on_monster)
+        if err is None and in_combat:
+            self._combat_changed(p)
+        return err
+
+    def _play(self, p, c, target=None, extra=None, on_monster=None):
         """p oyuncusu elindeki c kartını oynar.
         target: lanet/seviye kartının hedefi, extra: Kalabalık Zindan ile eklenen canavar,
         on_monster: geliştiricinin oynanacağı canavar."""
@@ -628,24 +727,6 @@ class Game:
                    f"{p.name} sells {len(cards)} item(s) for {total} gold" +
                    (f" and goes up {up} level(s) → Level {p.level}." if up else ".") +
                    f" Purse: {p.gold} gold."))
-        return None
-
-    def discard_cards(self, p, cards):
-        """Oyuncu seçtiği kartları atar. Savaşan oyuncu savaş bitene kadar atamaz."""
-        if self.phase == Phase.GAME_OVER:
-            return B("Oyun bitti.", "The game is over.")
-        if p.dead:
-            return B("Ölüler kart atamaz.", "The dead can't discard cards.")
-        if self.combat and p in self.combat.fighters:
-            return B("Savaşırken kart atamazsın; önce savaşı bitir.", "You can't discard while fighting; resolve the combat first.")
-        if not cards:
-            return B("Atmak için kart seç.", "Select cards to discard.")
-        if any(x not in p.hand and x not in p.carried for x in cards):
-            return B("Sadece kendi kartlarını atabilirsin.", "You can only discard your own cards.")
-        for x in cards:
-            self._remove_from_player(p, x)
-        self.log(B(f"🗑 {p.name} {len(cards)} kartı attı: {', '.join(x.name for x in cards)}",
-                   f"🗑 {p.name} discards {len(cards)} card(s): {', '.join(x.name_en for x in cards)}"))
         return None
 
     def toggle_equip(self, p, c):

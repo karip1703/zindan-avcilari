@@ -4,7 +4,7 @@ Oyuncular aynı oda koduna sahip kanala katılır; birinin gönderdiği mesaj di
 Sunucu sadece mesajları taşır; oyunun kurallarını odayı kuran oyuncunun bilgisayarı çalıştırır.
 
 Ağ işleri arka plandaki iş parçacıklarında yapılır. Gelen her şey bir kuyruğa konur;
-arayüz ``poll()`` ile kuyruğu boşaltır (Tkinter sadece ana iş parçacığından kullanılabilir).
+arayüz ``poll()`` ile kuyruğu boşaltır (arayüz sadece ana iş parçacığından kullanılabilir).
 """
 
 import itertools

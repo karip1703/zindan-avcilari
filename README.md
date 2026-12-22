@@ -2,7 +2,7 @@
 
 Zindan temalı, seviye atlamalı bir kart oyunu. Farklı bilgisayarlardan **online** oynanabilir.
 3–6 oyuncu katılabilir; boş koltuklara bilgisayar oyuncuları oturur.
-Görsel Programlama dersi projesi olarak önce C# ve Windows Forms (.NET 8) ile yazıldı, sonra Python'a (Tkinter) çevrildi.
+Görsel Programlama dersi projesi olarak önce C# ve Windows Forms (.NET 8) ile yazıldı, sonra Python'a çevrildi (önce Tkinter, şimdi pygame-ce arayüzü).
 
 | Klasör | Sürüm |
 |---|---|
@@ -65,8 +65,8 @@ C# sürümü: `dotnet run --project ZindanAvcilari` (ya da Visual Studio'da F5).
 - exe'yi Releases'a yükler.
 
 ```bash
-git tag v1.6.1
-git push origin v1.6.1
+git tag v1.7.0
+git push origin v1.7.0
 ```
 
 ## 📁 Dosya yapısı (C# sürümü)

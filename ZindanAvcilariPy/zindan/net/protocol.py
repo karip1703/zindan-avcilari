@@ -14,7 +14,7 @@ odayı kuran uygular ve yeni durumu herkese "state" olarak yayınlar.
 
 import time
 
-from ..game import Combat, HelpRequest, MonsterInPlay
+from ..game import FINISH_WAIT, Combat, HelpRequest, MonsterInPlay
 from ..lang import B
 from ..models import Bad, Card, CardKind, CharClass, Difficulty, GameSettings, Phase, Player, Race, Slot
 
@@ -138,7 +138,11 @@ class Recorder:
                 "AutoEscape": c.auto_escape, "AiPrepared": c.ai_prepared, "AiReacted": c.ai_reacted,
                 "InterferenceDone": c.interference_done, "WaitingHumans": c.waiting_humans,
                 "UsedCards": [card_to_json(u) for u in c.used_cards],
+                "FinishPending": [idx(o) for o in c.finish_pending] if c.finish_pending is not None else None,
+                "FinishRound": c.finish_round,
             }
+            if c.finish_pending and not c.fighter.is_ai:
+                s["Combat"]["FinishLeft"] = max(1, FINISH_WAIT - int(time.monotonic() - c.finish_since))
             if c.waiting_humans and g.human_wait_seconds > 0:
                 s["WaitSeconds"] = max(1, g.human_wait_seconds - int(time.monotonic() - c.waiting_since))
         h = g.pending_help
@@ -202,6 +206,10 @@ def apply_snapshot(g, s):
             if at(int(k)):
                 c.flee_magic[at(int(k))] = v
         c.used_cards = _cards(cs.get("UsedCards"))
+        fp = cs.get("FinishPending")
+        c.finish_pending = [at(i) for i in fp if at(i)] if fp is not None else None
+        c.finish_round = cs.get("FinishRound", 0)
+        c.mirror_finish_left = cs.get("FinishLeft", 0)
         g.combat = c
     hs = s.get("Help")
     g.pending_help = HelpRequest(at(hs.get("Fighter", 0)), at(hs.get("Helper", 0)), hs.get("Share", 0)) if hs else None
@@ -243,11 +251,11 @@ def execute(g, p, intent):
         mon = g.combat.monsters[mi] if g.combat and isinstance(mi, int) and 0 <= mi < len(g.combat.monsters) else None
         extra = find(intent["Extra"]) if intent.get("Extra") else None
         return g.play(p, c, player_at(intent.get("Target")), extra, mon)
-    if a in ("sell", "donate", "discard"):
+    if a in ("sell", "donate"):
         cards = [find(i) for i in intent.get("Cards") or []]
         if any(x is None for x in cards):
             return missing
-        return {"sell": g.sell, "donate": g.donate, "discard": g.discard_cards}[a](p, cards)
+        return {"sell": g.sell, "donate": g.donate}[a](p, cards)
     if a == "equip":
         return g.toggle_equip(p, find(intent.get("Card", 0)))
     if a == "ability":
@@ -260,4 +268,6 @@ def execute(g, p, intent):
         return g.respond_help(p, bool(intent.get("Yes")))
     if a == "resolve":
         return g.human_resolve(p)
+    if a == "allowFinish":
+        return g.allow_finish(p)
     return B("Bilinmeyen hamle.", "Unknown move.")

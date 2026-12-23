@@ -690,20 +690,22 @@ class GameView(core.View):
             return
         intent = {"A": "play", "Card": c.id}
 
-        def level_label(p):
+        def level_label(entry):
+            p = entry[1]
             return T(f"{p.name} (seviye {p.level})", f"{p.name} (level {p.level})")
 
-        alive = [p for p in g.players if not p.dead]
+        # Pencere açıkken ağdan yeni durum gelirse oyuncu nesneleri yenilenir; bu yüzden nesne değil sıra numarası seçilir.
+        alive = [(i, p) for i, p in enumerate(g.players) if not p.dead]
         if c.kind == CardKind.CURSE:
             target = self._modal(dialogs.pick, T(f"'{c.title}' lanetini kime oynuyorsun?", f"Who do you curse with '{c.title}'?"), alive, level_label)
             if target is None:
                 return
-            intent["Target"] = g.players.index(target)
+            intent["Target"] = target[0]
         elif c.kind == CardKind.LEVEL_UP:
             target = self._modal(dialogs.pick, T("Kim seviye atlasın?", "Who goes up a level?"), alive, level_label)
             if target is None:
                 return
-            intent["Target"] = g.players.index(target)
+            intent["Target"] = target[0]
         elif c.kind == CardKind.WANDERING_MONSTER:
             if g.phase != Phase.COMBAT:
                 self.warn(T("Bu kart sadece bir savaş sırasında oynanır.", "This card can only be played during combat."))
@@ -724,7 +726,12 @@ class GameView(core.View):
                                       lambda m: T(f"{m.card.title} (güç {g.monster_power(m)})", f"{m.card.title} (strength {g.monster_power(m)})"))
                 if monster is None:
                     return
-                intent["Monster"] = ms.index(monster)
+                now = g.combat.monsters if g.combat else []      # pencere açıkken savaş değişmiş olabilir
+                index = next((i for i, m in enumerate(now) if m.card.id == monster.card.id), None)
+                if index is None:
+                    self.warn(T("O canavar artık savaşta değil.", "That monster is no longer in the fight."))
+                    return
+                intent["Monster"] = index
         self.selected.discard(c)
         self.do(intent)
 
@@ -766,11 +773,11 @@ class GameView(core.View):
         r = self._modal(dialogs.ask_help, self.game)
         if r is None:
             return
-        helper, share = r
+        helper_index, share = r
         g = self.game
         if g.combat is None or g.combat.fighter is not self.viewer:
             return
-        self.do({"A": "help", "Target": g.players.index(helper), "Share": share})
+        self.do({"A": "help", "Target": helper_index, "Share": share})
 
     def resolve_combat(self):
         g = self.game
@@ -834,13 +841,22 @@ class GameView(core.View):
             if key in self.asked_finish:
                 continue
             self.asked_finish.add(key)
-            core.app.after(0, lambda p=p, key=key: self._ask_finish(p, key))
+            core.app.after(0, lambda key=key: self._ask_finish(key))
 
-    def _ask_finish(self, p, key):
-        g = self.game
-        c = g.combat
+    def _finish_asked(self, key):
+        """(tur, oyuncu sırası) sorusu hâlâ geçerliyse o oyuncunun güncel nesnesi, değilse None."""
+        c = self.game.combat
+        p = self._player_at(key[1])
         if c is None or not c.finish_pending or p not in c.finish_pending or c.finish_round != key[0]:
+            return None
+        return p
+
+    def _ask_finish(self, key):
+        g = self.game
+        p = self._finish_asked(key)
+        if p is None:
             return                                     # soru çoktan kapandı
+        c = g.combat
         state = T("kazanıyor", "winning") if g.player_winning() else T("kaybediyor", "losing")
         t0 = time.monotonic()
         yes = self._modal(dialogs.ask,
@@ -854,14 +870,17 @@ class GameView(core.View):
                             f"play your card, then press 'Go Ahead'."),
                           T("Bitirebilir miyim?", "May I finish?"), dialogs.QUESTION,
                           T("✔ Bitirebilir", "✔ Go Ahead"), T("✋ Bekle", "✋ Wait"))
-        c2 = g.combat
-        if c2 is not c or not c.finish_pending or p not in c.finish_pending or c.finish_round != key[0]:
+        # Katılan oyuncuda ağdan gelen her durum savaşı ve oyuncuları yeniler: eski nesnelerle karşılaştırma.
+        if not g.is_mirror and g.combat is not c:
+            return
+        p, c = self._finish_asked(key), g.combat
+        if p is None:
             return
         if not g.is_mirror and c.fighter.is_ai and c.waiting_humans:
             c.waiting_since += time.monotonic() - t0       # soru açıkken bekleme süresi işlemesin
         if not g.is_mirror and not c.fighter.is_ai:
             c.finish_since += time.monotonic() - t0
-        i = g.players.index(p)
+        i = key[1]
         if yes:
             if self.mode == "local":                       # yerelde cevap, sorulan oyuncunun adına verilir
                 err = protocol.execute(g, p, {"A": "allowFinish"})
@@ -1121,7 +1140,8 @@ class GameView(core.View):
                 card(mon, m.card, interactive=True)
                 for e in m.enhancers:
                     card(mon, e)
-                mon.append(("label", T(f"= {g.monster_power(m)}\nhazine {m.treasure_count}", f"= {g.monster_power(m)}\ntreasure {m.treasure_count}"),
+                easy = T("\nseviye vermez", "\nno level") if g.is_easy_prey(m, c.fighter) else ""
+                mon.append(("label", T(f"= {g.monster_power(m)}\nhazine {m.treasure_count}", f"= {g.monster_power(m)}\ntreasure {m.treasure_count}") + easy,
                             th.GOLD_BRIGHT, th.serif(17, True)))
             for u in c.used_cards:
                 card(mon, u)

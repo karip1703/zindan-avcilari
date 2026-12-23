@@ -65,8 +65,8 @@ C# sürümü: `dotnet run --project ZindanAvcilari` (ya da Visual Studio'da F5).
 - exe'yi Releases'a yükler.
 
 ```bash
-git tag v1.7.0
-git push origin v1.7.0
+git tag v1.8.0
+git push origin v1.8.0
 ```
 
 ## 📁 Dosya yapısı (C# sürümü)

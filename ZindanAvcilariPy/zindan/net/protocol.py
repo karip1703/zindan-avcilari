@@ -33,6 +33,8 @@ _CARD_FIELDS = [
     ("Bonus", "bonus", int), ("TreasureMod", "treasure_mod", int), ("Slot", "slot", Slot), ("Gold", "gold", int),
     ("Big", "big", bool), ("OnlyRace", "only_race", Race), ("OnlyClass", "only_class", CharClass),
     ("FleeBonus", "flee_bonus", int), ("AutoEscape", "auto_escape", bool),
+    ("HelperBonus", "helper_bonus", int), ("LeaderBonus", "leader_bonus", int),
+    ("OneShotBonus", "one_shot_bonus", int), ("MirrorGear", "mirror_gear", bool),
 ]
 
 

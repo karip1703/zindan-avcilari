@@ -42,7 +42,7 @@ def step(g):
         return False
 
     if g.phase == Phase.AFTER_DOOR:
-        m = _best_trouble(p)
+        m = _best_trouble(g, p)
         if m:
             g.look_for_trouble(m)
         else:
@@ -131,8 +131,10 @@ def _prepare_fight(g, p):
     if c is None or _deficit(g) <= 0:
         return
 
+    growth = sum(m.card.one_shot_bonus for m in c.monsters)      # her tek seferlik kartta canavar da güçlenir
+
     def available():
-        shots = sum(x.bonus for x in p.hand if x.kind == CardKind.ONE_SHOT and not x.auto_escape)
+        shots = sum(max(0, x.bonus - growth) for x in p.hand if x.kind == CardKind.ONE_SHOT and not x.auto_escape)
         enh = sum(-x.bonus for x in p.hand if x.kind == CardKind.ENHANCER and x.bonus < 0)
         rage = min(3 - c.rage.get(p, 0), len(_junk(p))) if p.char_class == CharClass.BARBAR else 0
         return shots + enh + rage
@@ -147,7 +149,7 @@ def _prepare_fight(g, p):
             strongest = max(c.monsters, key=g.monster_power)
             g.play(p, e, on_monster=strongest)
         for s in sorted((x for x in p.hand if x.kind == CardKind.ONE_SHOT and not x.auto_escape), key=lambda x: -x.bonus):
-            if _deficit(g) <= 0:
+            if _deficit(g) <= 0 or s.bonus <= growth:
                 break
             g.play(p, s)
         while _deficit(g) > 0 and p.char_class == CharClass.BARBAR and c.rage.get(p, 0) < 3 and _junk(p):
@@ -169,6 +171,7 @@ def _try_help(g, p):
     c = g.combat
     treasures = sum(m.treasure_count for m in c.monsters)
     share = max(1, treasures // 2)
+    anger = sum(m.card.helper_bonus for m in c.monsters)          # yardımcı gelince canavarın kazanacağı güç
     asked = 0
     # İnsanların cevabı beklenemeyeceği için bilgisayar sadece diğer bilgisayarlardan yardım ister.
     candidates = sorted((o for o in g.players if o is not p and not o.dead and o.is_ai),
@@ -176,7 +179,7 @@ def _try_help(g, p):
     for cand in candidates:
         if asked >= 2 or c.helper is not None:
             break
-        if cand.base_strength < _deficit(g):
+        if cand.base_strength < _deficit(g) + anger:
             continue
         asked += 1
         g.log(B(f"{p.name}, {cand.name} oyuncusundan {share} hazine karşılığında yardım istiyor...",
@@ -188,7 +191,8 @@ def will_help(g, helper, share):
     c = g.combat
     if c.fighter.level >= g.win_level - 2:
         return False                                   # kazanmaya yakın birine yardım etmez
-    if g.player_power() + helper.base_strength + 3 < g.monsters_power():
+    anger = sum(m.card.helper_bonus for m in c.monsters)
+    if g.player_power() + helper.base_strength + 3 < g.monsters_power() + anger:
         return False                                   # umutsuz savaş
     worth = share >= 1 or helper.race == Race.ELF
     return _rng.random() < (0.85 if worth else 0.2)
@@ -224,17 +228,14 @@ def interfere(g, o):
     return False
 
 
-def _best_trouble(p):
+def _best_trouble(g, p):
     """Elden güvenle yenilebilecek en güçlü canavar (yoksa None)."""
     power = p.base_strength
     best = None
     for m in p.hand:
         if m.kind != CardKind.MONSTER:
             continue
-        mp = m.level
-        if m.vs_bonus and ((m.vs_race != Race.NONE and m.vs_race == p.race) or
-                           (m.vs_class != CharClass.NONE and m.vs_class == p.char_class)):
-            mp += m.vs_bonus
+        mp = g.card_power(m, [p])
         pp = power + (3 if m.undead and p.char_class == CharClass.RAHIP else 0)
         if pp >= mp + 2 and (best is None or m.level > best.level):   # biraz güvenlik payı bırak
             best = m

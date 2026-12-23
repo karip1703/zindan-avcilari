@@ -1218,12 +1218,13 @@ _cache = {}
 
 
 def build(name, fallback=True):
-    """Kart adından modeli döndürür (önbellekli). Canavarlar burada, ırk, sınıf, lanet ve diğer kapı
+    """Kart adından modeli döndürür (önbellekli). Canavarlar burada ve monsters3d.py'de, ırk, sınıf, lanet ve diğer kapı
     kartları cards3d.py'de. Tanınmayan kartta fallback=True ise genel bir yaratık, değilse None."""
     m = _cache.get(name)
     if m is None:
         from .cards3d import RECIPES as MORE
-        recipe = RECIPES.get(name) or MORE.get(name) or (generic if fallback else None)
+        from .monsters3d import RECIPES as MONSTERS
+        recipe = RECIPES.get(name) or MONSTERS.get(name) or MORE.get(name) or (generic if fallback else None)
         if recipe is None:
             return None
         m = _cache[name] = recipe()

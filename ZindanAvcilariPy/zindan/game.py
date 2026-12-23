@@ -14,6 +14,9 @@ from .lang import B, card_name
 from .models import (Bad, CardKind, CharClass, DeckType, GameSettings, Phase, Player, Race, Slot,
                      bad_text, kind_name, signed, slot_name)
 
+AMBUSH_LEVEL = 5      # bu seviyeden sonra kapıdaki canavarın yanında küçük bir canavar daha çıkabilir
+AMBUSH_CHANCE = 0.2
+SURPRISE_CHANCE = 0.08   # kapıdan seviyenin çok üstünde bir canavar çıkma ihtimali
 FINISH_WAIT = 60      # "Bitirebilir miyim?" sorusuna cevap için saniye
 
 
@@ -130,7 +133,7 @@ class Game:
     # ------------------------------------------------------------ hazırlık / desteler
 
     def start(self):
-        self._door_deck = self._shuffle(create_door_deck())
+        self._door_deck = self._shuffle(create_door_deck(self.win_level))
         self._treasure_deck = self._shuffle(create_treasure_deck())
         n = self.settings.start_cards
         for p in self.players:
@@ -199,11 +202,14 @@ class Game:
             self.phase = Phase.AFTER_DOOR
             return B("Kapı destesinde kart kalmadı.", "The door deck is empty.")
         cur = self.current
+        if c.kind == CardKind.MONSTER:
+            c = self._fit_to_depth(c, cur.level)
         self.last_drawn = c
         self.log(B(f"{cur.name} kapıyı tekmeledi: {c.name} ({kind_name(c.kind, False)})",
                    f"{cur.name} kicks open the door: {c.name_en} ({kind_name(c.kind, True)})"))
         if c.kind == CardKind.MONSTER:
             self._start_combat(c)
+            self._maybe_ambush(cur)
         elif c.kind == CardKind.CURSE:
             self._apply_curse(c, cur)
             self.phase = Phase.AFTER_DOOR
@@ -212,6 +218,59 @@ class Game:
             self.log(B(f"{c.name} kartı {cur.name} oyuncusunun eline geçti.", f"{c.name_en} goes to {cur.name}'s hand."))
             self.phase = Phase.AFTER_DOOR
         return None
+
+    # --- zindan derinliği: kapıdan çıkan canavar, kapıyı kıranın seviyesine uygun olur
+
+    @staticmethod
+    def depth_range(level):
+        """Bu seviyedeki oyuncunun kapısından çıkan canavarların (en düşük, en yüksek) seviyesi."""
+        return max(1, int(level * 0.75)), int(level * 1.5 + 5)
+
+    def _take_monster(self, fits):
+        """Desteden, yoksa ıskartadan uygun bir canavarın yerini (deste, sıra) döndürür. Yoksa None."""
+        for pile in (self._door_deck, self._door_discard):
+            found = [i for i, c in enumerate(pile) if c.kind == CardKind.MONSTER and fits(c)]
+            if found:
+                return pile, self.rng.choice(found)
+        return None
+
+    def _fit_to_depth(self, card, level):
+        """Çekilen canavar bu derinliğe uygun değilse uygun biriyle yer değiştirir (kart sayısı değişmez)."""
+        low, high = self.depth_range(level)
+        if card.level > high and self.rng.random() < SURPRISE_CHANCE:
+            return card
+        if low <= card.level <= high:
+            return card
+        spot = self._take_monster(lambda c: low <= c.level <= high)
+        if spot is None:                       # uygun canavarların hepsi oyuncuların elinde: en yakınını bul
+            def gap(c):
+                return max(low - c.level, c.level - high, 0)
+            rest = [c for c in self._door_deck + self._door_discard if c.kind == CardKind.MONSTER]
+            best = min([gap(card)] + [gap(c) for c in rest])
+            if best == gap(card):
+                return card
+            spot = self._take_monster(lambda c: gap(c) == best)
+        pile, i = spot
+        pile[i], card = card, pile[i]
+        return card
+
+    def _maybe_ambush(self, cur):
+        """Derinlerde canavarlar yalnız gezmez: bazen yanında küçük bir canavar daha çıkar."""
+        if cur.level < AMBUSH_LEVEL or self.rng.random() >= AMBUSH_CHANCE:
+            return
+        spot = self._take_monster(lambda c: c.level <= cur.level // 2)
+        if spot is None:
+            return
+        pile, i = spot
+        extra = pile.pop(i)
+        self.combat.monsters.append(MonsterInPlay(extra))
+        self.log(B(f"⚔ PUSU! {extra.name} (seviye {extra.level}) de savaşa katıldı.",
+                   f"⚔ AMBUSH! {extra.name_en} (level {extra.level}) joins the fight too."))
+
+    @staticmethod
+    def is_easy_prey(m, fighter):
+        """Savaşanın seviyesinin üçte birinden zayıf canavar hazine verir ama seviye vermez."""
+        return (m.card.level + m.enhancer_bonus) * 3 < fighter.level
 
     def look_for_trouble(self, monster):
         cur = self.current
@@ -272,13 +331,30 @@ class Game:
         return p
 
     def monster_power(self, m):
-        v = max(1, m.card.level + self.settings.monster_bonus) + m.enhancer_bonus
-        card = m.card
-        if card.vs_bonus and self.combat and any(
+        v = m.enhancer_bonus
+        if self.combat is None:
+            return v + self.card_power(m.card, [])
+        shots = sum(1 for u in self.combat.used_cards if u.bonus > 0)
+        return v + self.card_power(m.card, self.combat.fighters, shots)
+
+    def card_power(self, card, fighters, shots=0):
+        """Canavar kartının bu savaşçılara karşı gücü (geliştiriciler hariç). fighters: [savaşan, yardımcı]."""
+        v = max(1, card.level + self.settings.monster_bonus)
+        if not fighters:
+            return v
+        lead = fighters[0]
+        if card.vs_bonus and any(
                 (card.vs_race != Race.NONE and f.race == card.vs_race) or
                 (card.vs_class != CharClass.NONE and f.char_class == card.vs_class)
-                for f in self.combat.fighters):
+                for f in fighters):
             v += card.vs_bonus
+        if len(fighters) > 1:
+            v += card.helper_bonus
+        if card.leader_bonus and lead.level >= max(p.level for p in self.players):
+            v += card.leader_bonus
+        v += card.one_shot_bonus * shots
+        if card.mirror_gear:
+            v += max(0, lead.gear_bonus) // 2
         return v
 
     def monsters_power(self):
@@ -495,7 +571,11 @@ class Game:
         pp, mp = self.player_power(), self.monsters_power()
 
         if self.player_winning():
-            levels = sum(m.card.levels_gained for m in c.monsters)
+            levels = sum(m.card.levels_gained for m in c.monsters if not self.is_easy_prey(m, c.fighter))
+            for m in c.monsters:
+                if self.is_easy_prey(m, c.fighter):
+                    self.log(B(f"{m.card.name}, {c.fighter.name} için fazla kolay av: hazine var, seviye yok.",
+                               f"{m.card.name_en} is too easy for {c.fighter.name}: treasure, but no level."))
             tr = sum(m.treasure_count for m in c.monsters)
             if c.helper is None and c.fighter.char_class == CharClass.OZAN:
                 tr += 1

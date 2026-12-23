@@ -30,6 +30,14 @@ SAVAŞ
   Aynı bilgisayarda oynarken el başlığının yanındaki ◀ ▶ oklarıyla kendi adını seçip kartlarını oynayabilirsin.
 • Yaşayan Ölü bir canavarla savaşılıyorsa elindeki başka bir Yaşayan Ölü'yü doğrudan savaşa ekleyebilirsin.
 
+ZİNDAN DERİNLİĞİ
+• Kapıdan çıkan canavarlar senin seviyene göre gelir: seviyen yükseldikçe zayıf canavarlar kaybolur, güçlüler çıkar.
+  Nadiren seviyenin çok üstünde bir canavar da çıkabilir. Hedef seviye yükseldikçe desteye 30. seviyeye kadar canavar eklenir.
+• Pusu: 5. seviyeden sonra kapıdaki canavarın yanında bazen küçük bir canavar daha çıkar. Yenersen ikisinin de hazinesini alırsın.
+• Kolay av: Gücü (geliştiricileriyle) senin seviyenin üçte birinden az olan canavar hazine verir ama seviye vermez.
+• Bazı canavarların özel yeteneği var: yardımcın varsa, en yüksek seviyeli sensen ya da tek seferlik güç kartı kullanırsan güçlenenler,
+  eşya bonusunun yarısını kopyalayanlar... Kartın üstüne gelince açıklaması görünür.
+
 EŞYALAR
 • 1 başlık, 1 zırh, 1 ayakkabı, 2 tek el (ya da 1 çift el) silah kuşanabilirsin. Aksesuarlar sınırsızdır.
 • Sadece 1 Büyük eşya taşıyabilirsin (Cüceler hariç).
@@ -79,6 +87,14 @@ COMBAT
   A player who doesn't answer within 60 seconds counts as agreeing.
   When several people share one computer, use the ◀ ▶ arrows next to the hand title to pick your name and play your own cards.
 • When fighting an Undead monster, you can add another Undead from your hand straight into the fight.
+
+DUNGEON DEPTH
+• Monsters behind the door match your level: as you go up, weak monsters disappear and strong ones show up.
+  Once in a while a monster far above your level may appear. Higher winning levels add monsters up to level 30 to the deck.
+• Ambush: from level 5 on, a small extra monster sometimes joins the one behind the door. Win and you take the treasure of both.
+• Easy prey: a monster whose level (with enhancers) is below a third of your level gives treasure but no level.
+• Some monsters have special abilities: they grow stronger if you have a helper, if you are the highest-level player, or when one-shot
+  strength cards are used; others copy half of your gear bonus. Hover over the card to read it.
 
 ITEMS
 • You can equip 1 headgear, 1 armor, 1 footgear and 2 one-hand (or 1 two-hand) weapons. Accessories are unlimited.

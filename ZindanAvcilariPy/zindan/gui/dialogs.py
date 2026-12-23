@@ -155,11 +155,12 @@ def pick(title, items, label):
 
 
 def ask_help(game):
-    """Yardım isteme penceresi. (yardımcı, hazine_sayısı) ya da None döner."""
+    """Yardım isteme penceresi. (yardımcının sırası, hazine_sayısı) ya da None döner."""
     c = game.combat
     cands = [p for p in game.players if p is not c.fighter and not p.dead]
     if not cands:
         return None
+    game_index = [game.players.index(p) for p in cands]     # pencere açıkken oyuncu nesneleri yenilenebilir
     treasures = sum(m.treasure_count for m in c.monsters)
     d = Dialog(T("🤝 Kimden yardım istiyorsun?", "🤝 Who do you want help from?"), 640, 330)
     items = []
@@ -175,7 +176,7 @@ def ask_help(game):
         draw.blit_text(surf, T(f"Teklif edilecek hazine kartı (toplam {treasures}):", f"Treasure cards to offer (total {treasures}):"),
                        th.body(14), th.TEXT, (d.rect.x + 24, d.rect.y + 252), "midleft")
     d.draw_content = draw_content
-    _buttons(d, [(T("Teklif Et", "Offer"), th.ACCENT_PLAY, lambda: d.finish((cands[lb.selected], share.value)) if lb.selected >= 0 else None),
+    _buttons(d, [(T("Teklif Et", "Offer"), th.ACCENT_PLAY, lambda: d.finish((game_index[lb.selected], share.value)) if lb.selected >= 0 else None),
                  (T("Vazgeç", "Cancel"), th.ACCENT_DANGER, d.cancel)], d.h - 54, h=36)
     return core.app.modal(d)
 

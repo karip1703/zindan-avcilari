@@ -194,6 +194,10 @@ class Card:
         self.vs_bonus = 0
         self.flee_modifier = 0        # kaçma zarına etkisi
         self.no_pursue_level = 0      # bu seviye ve altındakileri kovalamaz
+        self.helper_bonus = 0         # oyuncunun yardımcısı varsa ek güç
+        self.leader_bonus = 0         # savaşan, masadaki en yüksek seviyeliyse ek güç
+        self.one_shot_bonus = 0       # savaşta kullanılan her güç iksiri/parşömeni için ek güç
+        self.mirror_gear = False      # savaşanın eşya bonusunun yarısını kendi gücüne ekler
         # Irk / sınıf
         self.race_value = Race.NONE
         self.class_value = CharClass.NONE
@@ -248,6 +252,15 @@ class Card:
             if self.vs_bonus and self.vs_class != CharClass.NONE:
                 c = class_name(self.vs_class, en)
                 lines.append(t(f"{c} karşısında +{self.vs_bonus}.", f"+{self.vs_bonus} against {c}."))
+            if self.helper_bonus:
+                lines.append(t(f"Yardımcın varsa +{self.helper_bonus}.", f"+{self.helper_bonus} if you have a helper."))
+            if self.leader_bonus:
+                lines.append(t(f"En yüksek seviyeli oyuncuya karşı +{self.leader_bonus}.", f"+{self.leader_bonus} against the highest-level player."))
+            if self.one_shot_bonus:
+                lines.append(t(f"Oyuncuların her tek seferlik güç kartında +{self.one_shot_bonus}.",
+                               f"+{self.one_shot_bonus} for each one-shot strength card the players use."))
+            if self.mirror_gear:
+                lines.append(t("Eşya bonusunun yarısını kendi gücüne ekler.", "Adds half of your gear bonus to its own strength."))
             if self.flee_modifier:
                 lines.append(t(f"Kaçma zarına {signed(self.flee_modifier)}.", f"{signed(self.flee_modifier)} to escape rolls."))
             if self.no_pursue_level > 0:

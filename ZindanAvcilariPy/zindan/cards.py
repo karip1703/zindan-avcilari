@@ -1,9 +1,11 @@
-"""Oyundaki tüm (özgün) kartlar: 61 kapı + 46 hazine kartı."""
+"""Oyundaki tüm (özgün) kartlar: 77 kapı + 46 hazine kartı."""
 
 from .models import Bad, Card, CardKind, CharClass, Race, Slot, class_name, race_name
 
 
-def create_door_deck():
+def create_door_deck(win_level=None):
+    """Kapı destesi. win_level verilirse o hedef için fazla güçlü canavarlar desteye konmaz
+    (hedef 10 → en çok 20. seviye, hedef 20 → 30. seviyeye kadar)."""
     deck = []
 
     def monster(name, lv, tr, bad, amount=0, text="", **extra):
@@ -25,7 +27,7 @@ def create_door_deck():
         for _ in range(copies):
             deck.append(Card(CardKind.ENHANCER, name, bonus=bonus, treasure_mod=tr_mod))
 
-    # ---- CANAVARLAR (27) ----
+    # ---- CANAVARLAR (43) ----
     monster("Huysuz Tavuk", 1, 1, Bad.LOSE_LEVELS, 1, text="Gagalar. Çok gagalar.")
     monster("Bodrum Faresi", 1, 1, Bad.LOSE_FEET, text="Ayakkabı kemirmeye bayılır.")
     monster("Hırçın Mantar", 1, 1, Bad.LOSE_HAND_CARDS, 2, text="Sporlarını üstüne püskürtür.")
@@ -53,6 +55,24 @@ def create_door_deck():
     monster("Gölge Lich", 16, 4, Bad.DEATH, undead=True, levels_gained=2)
     monster("Kadim Kızıl Ejder", 18, 5, Bad.DEATH, no_pursue_level=5, levels_gained=2)
     monster("Kaos Lordu", 20, 5, Bad.DEATH, flee_modifier=-2, levels_gained=2)
+
+    # özel yetenekli ve yüksek seviyeli canavarlar
+    monster("Aç Sandık", 5, 2, Bad.LOSE_SMALL_ITEM, text="Hazine sandığı sandın, değil mi?")
+    monster("Alev İblisi", 7, 2, Bad.LOSE_HAND_CARDS, 2, flee_modifier=-1)
+    monster("Buz Kurdu", 9, 2, Bad.LOSE_LEVELS, 2, leader_bonus=3)
+    monster("Mezar Bekçisi", 13, 3, Bad.LOSE_BEST_ITEM, undead=True)
+    monster("Ayna Şeytanı", 14, 4, Bad.LOSE_CLASS, mirror_gear=True)
+    monster("Bataklık Hidrası", 15, 4, Bad.LOSE_LEVELS, 3, one_shot_bonus=2)
+    monster("Tepegöz", 17, 4, Bad.LOSE_LEVELS, 3, helper_bonus=4)
+    monster("Kraken Yavrusu", 18, 4, Bad.LOSE_ALL_ITEMS, flee_modifier=-1, levels_gained=2)
+    monster("Yılan Kraliçe", 19, 4, Bad.LOSE_RACE, vs_class=CharClass.SIHIRBAZ, vs_bonus=4, levels_gained=2)
+    monster("Buzul Ejderi", 21, 5, Bad.DISCARD_HAND, no_pursue_level=6, levels_gained=2)
+    monster("Lav Devi", 22, 5, Bad.LOSE_ALL_ITEMS, vs_race=Race.CUCE, vs_bonus=4, levels_gained=2)
+    monster("Ruh Biçici", 23, 5, Bad.DEATH, undead=True, leader_bonus=3, levels_gained=2)
+    monster("Kemik Ejderha", 25, 5, Bad.DEATH, undead=True, no_pursue_level=8, levels_gained=2)
+    monster("Boşluk Gözü", 26, 5, Bad.DEATH, mirror_gear=True, levels_gained=2)
+    monster("Titan Muhafız", 28, 6, Bad.DEATH, helper_bonus=5, levels_gained=2)
+    monster("Zindanın Kalbi", 30, 6, Bad.DEATH, one_shot_bonus=2, levels_gained=2)
 
     # ---- LANETLER (11) ----
     curse("Kara Kedi", Bad.LOSE_LEVELS, 1, 2)
@@ -90,6 +110,8 @@ def create_door_deck():
     for _ in range(2):
         deck.append(Card(CardKind.WANDERING_MONSTER, "Kalabalık Zindan"))
 
+    if win_level is not None:
+        deck = [c for c in deck if c.kind != CardKind.MONSTER or c.level <= win_level + 10]
     return deck
 
 

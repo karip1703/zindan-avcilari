@@ -27,8 +27,8 @@ class CardTests(unittest.TestCase):
         self.cards = create_door_deck() + create_treasure_deck()
 
     def test_deck_sizes(self):
-        self.assertEqual(len(self.cards), 107)
-        self.assertEqual(len({c.name for c in self.cards}), 90)
+        self.assertEqual(len(self.cards), 123)
+        self.assertEqual(len({c.name for c in self.cards}), 106)
 
     def test_every_card_translated(self):
         self.assertEqual(lang.missing(self.cards), [])
@@ -72,13 +72,101 @@ class GameTests(unittest.TestCase):
             total = (g.door_count + g.treasure_count + len(g._door_discard) + len(g._treasure_discard) +
                      sum(len(p.hand) + len(p.carried) + (p.race_card is not None) + (p.class_card is not None)
                          for p in g.players))
-            self.assertEqual(total, 107, "kart sayısı değişti")
+            expected = len(create_door_deck(g.win_level)) + len(create_treasure_deck())
+            self.assertEqual(total, expected, "kart sayısı değişti")
         self.assertEqual(bad[:5], [])
         return lines
 
     def test_ai_games_finish(self):
         for d in Difficulty:
             self.assertGreater(self.play_many(d, 40), 0)
+
+    def test_long_game_finishes(self):
+        for k in range(15):
+            g = Game([(f"Bot {i}", True) for i in range(4)], GameSettings(Difficulty.ORTA, 20), seed=k)
+            g.start()
+            for _ in range(12000):
+                if g.phase == Phase.GAME_OVER:
+                    break
+                ai.step(g)
+            self.assertEqual(g.phase, Phase.GAME_OVER)
+
+    def test_door_monsters_match_level(self):
+        """17. seviyede kapıdan 1-2 seviyelik canavar çıkmaz; 1. seviyede de çoğunlukla yenilebilir olanlar çıkar."""
+        for level in (1, 5, 10, 17, 19):
+            g = Game([("A", False), ("B", False)], GameSettings(Difficulty.ORTA, 20), seed=level)
+            g.start()
+
+            def count():
+                return (g.door_count + g.treasure_count + len(g._door_discard) + len(g._treasure_discard) +
+                        sum(len(p.hand) + len(p.carried) for p in g.players))
+            total = count()
+            low, high = g.depth_range(level)
+            above = seen = 0
+            for _ in range(300):
+                g.current.level = level
+                g.phase = Phase.TURN_START
+                g.kick_door()
+                if g.combat:
+                    seen += 1
+                    c = g.combat.monsters[0].card
+                    self.assertGreaterEqual(c.level, low)
+                    above += c.level > high
+                    for m in g.combat.monsters[1:]:
+                        self.assertLessEqual(m.card.level, level // 2)
+                    for m in g.combat.monsters:
+                        g.discard(m.card)
+                    g.combat = None
+                for p in g.players:                      # ele geçen kapı kartlarını geri koy
+                    for c in [c for c in p.hand if c is g.last_drawn]:
+                        p.hand.remove(c)
+                        g.discard(c)
+            self.assertGreater(seen, 60)
+            self.assertLess(above / seen, 0.15)
+            self.assertEqual(count(), total)
+
+    def fight(self, name, level=10):
+        g = Game([("A", False), ("B", False)], GameSettings(Difficulty.ORTA, 20), seed=1)
+        g.start()
+        g.current_index = 0
+        g.players[0].level = level
+        g.players[1].level = level + 1
+        g._start_combat(next(c for c in create_door_deck() if c.name == name))
+        return g, g.players[0], g.combat
+
+    def test_easy_prey_gives_no_level(self):
+        for level, gained in ((3, 1), (4, 0), (17, 0)):
+            g, p, c = self.fight("Huysuz Tavuk", level)
+            hand = len(p.hand)
+            g.resolve_combat()
+            self.assertEqual(p.level, level + gained)
+            self.assertEqual(len(p.hand), hand + 1)       # hazine yine alınır
+
+    def test_monster_abilities(self):
+        g, p, c = self.fight("Tepegöz")
+        self.assertEqual(g.monsters_power(), 17)
+        c.helper = g.players[1]
+        self.assertEqual(g.monsters_power(), 21)
+        g, p, c = self.fight("Buz Kurdu")
+        self.assertEqual(g.monsters_power(), 9)
+        p.level = 12
+        self.assertEqual(g.monsters_power(), 12)
+        g, p, c = self.fight("Bataklık Hidrası")
+        potion = next(x for x in create_treasure_deck() if x.name == "Dev Gücü İksiri")
+        p.hand.append(potion)
+        before = g.player_power()
+        self.assertIsNone(g.play(p, potion))
+        self.assertEqual((g.player_power(), g.monsters_power()), (before + 4, 17))
+        g, p, c = self.fight("Ayna Şeytanı")
+        gear = next(x for x in create_treasure_deck() if x.name == "Seyyar Top")
+        p.carried.append(gear)
+        p.equipped.append(gear)
+        self.assertEqual(g.monsters_power(), 16)
+        # online: katılan oyuncunun ekranında da aynı güç görünmeli
+        from zindan.net import protocol
+        mirror = Game([], None)
+        protocol.apply_snapshot(mirror, protocol.Recorder(g).snapshot())
+        self.assertEqual(mirror.monsters_power(), 16)
 
     def test_errors_are_bilingual(self):
         g = Game([("A", False), ("B", False), ("C", False)], seed=1)

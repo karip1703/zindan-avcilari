@@ -27,7 +27,8 @@ python -m unittest discover tests
 - Üç zindan zorluğu var: Kolay, Orta ve Zor. Bitiş seviyesi 4 ile 20 arasında ayarlanabilir.
 - Oyun Türkçe ve İngilizce oynanabilir. Dil, oyun sırasında da değiştirilebilir (⚙ Ayarlar → Dil / Language).
 - **Karakter penceresi:** Önündeki kartlar bölümündeki **🧍 Karakter** düğmesi ya da bir oyuncu kutusuna çift tıklama, o oyuncunun 3B karakterini açar. Karakter ırkına, sınıfına ve kuşandığı eşyalara göre görünür (kask kafasında, kılıç elinde...). Çevresindeki yuvalarda takılı eşyalar durur; çift el eşyası öteki elde yarı saydam görünür. Kendi karakterinde yuvaya çift tıklayınca eşya çıkarılır. Karakter fareyle sürüklenerek çevrilir.
-- 90 farklı kartın her birinin kendi resmi var. Toplam deste 107 karttır.
+- 106 farklı kartın her birinin kendi resmi var. Tam deste 123 karttır; hedef seviyenin 10 üstünden güçlü canavarlar desteye konmaz.
+- **Zindan derinliği:** Kapıdan çıkan canavar, kapıyı kıranın seviyesine uygun aralıktan gelir. 5. seviyeden sonra bazen yanında küçük bir canavar daha çıkar (pusu). Oyuncunun seviyesinin üçte birinden zayıf canavar hazine verir ama seviye vermez.
 - Kurallar oyunun içindeki **Nasıl Oynanır?** penceresinde anlatılıyor.
 
 ## Klasör yapısı
@@ -41,7 +42,7 @@ tests/test_gui.py       arayüzün görünmez ekranda denenmesi
 zindan/
   lang.py               dil desteği ve kart adlarının İngilizce karşılıkları
   models.py             kart, oyuncu, oyun ayarları, sabitler (Enum)
-  cards.py              107 kartlık iki deste: kapı ve hazine
+  cards.py              123 kartlık iki deste: kapı ve hazine
   game.py               oyun kuralları (tur akışı, savaş, kart oynama, satış...)
   ai.py                 bilgisayar oyuncularının kararları
   prefs.py              ayarların kaydı (JSON); ilk açılışta C# sürümünün ayarlarını devralır
@@ -62,7 +63,8 @@ zindan/
     lobby.py            online bekleme salonu (oda kodu, oyuncular, zindan seçimi)
     table.py            oyun masası
     cinema.py           kapı sahnesi: kapı kırılır, koridorda ilerlenir, çıkan canavar karşılanır
-    model3d.py          küçük 3B çizici ve 27 canavarın koddan kurulan low-poly modelleri
+    model3d.py          küçük 3B çizici ve ilk 27 canavarın koddan kurulan low-poly modelleri
+    monsters3d.py       özel yetenekli ve yüksek seviyeli 16 canavarın modelleri
     cards3d.py          ırk, sınıf, lanet ve güçlendirici kartlarının 3B modelleri
     hero3d.py           oyuncunun 3B karakteri (ırk, sınıf ve kuşandığı eşyalara göre)
     character.py        karakter penceresi: ortada 3B karakter, çevresinde eşya yuvaları

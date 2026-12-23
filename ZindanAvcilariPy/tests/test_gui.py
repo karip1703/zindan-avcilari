@@ -150,6 +150,106 @@ class GuiTests(unittest.TestCase):
                 break
         self.assertIsNone(v.cinema)
 
+    def client_table(self):
+        """Odaya katılan oyuncunun masası: (masa, odayı kuranın oyunu, ağdan yeni durum gönderen işlev, gönderilen mesajlar)."""
+        import json
+        from types import SimpleNamespace
+        from zindan.game import Game
+        from zindan.gui.menu import show_game
+        from zindan.models import Difficulty, GameSettings
+        from zindan.net import protocol
+        host = Game([("ali", False), ("mustafa", False), ("veli", False)], GameSettings(Difficulty.ORTA, 10), seed=1)
+        host.start()
+        for i, p in enumerate(host.players):
+            p.client_id = f"c{i}"
+        rec = protocol.Recorder(host)
+        sent = []
+        session = SimpleNamespace(code="TEST", client_id="c0", my_name="ali", is_host=False, poll=lambda: None,
+                                  send=sent.append, close=lambda goodbye=None: None)
+
+        def state():
+            return json.loads(json.dumps(rec.snapshot()))
+        show_game({"mode": "client", "session": session, "state": state()})
+        v = self.app.view
+        return v, host, lambda: v.on_net_message({"T": "state", "State": state()}), sent
+
+    def answer_after_update(self, push, answer):
+        """Açılan pencere ekrandayken ağdan yeni durum gelir, oyuncu ancak ondan sonra cevap verir."""
+        def go():
+            d = self.app.modals[-1]
+            push()
+            answer(d)
+        self.app.after(20, go)
+
+    @staticmethod
+    def choose(row):
+        from zindan.gui.widgets import ListBox
+
+        def answer(d):
+            lb = next(w for w in d.widgets if isinstance(w, ListBox))
+            lb.selected = row
+            d.default.command()
+        return answer
+
+    def test_online_target_survives_network_update(self):
+        """Hedef seçme penceresi açıkken ağdan durum gelse de lanet/seviye kartı doğru oyuncuya gider (1.7.0'da çöküyordu)."""
+        from zindan.cards import create_door_deck, create_treasure_deck
+        from zindan.models import CardKind
+        cards = create_door_deck() + create_treasure_deck()
+        for kind in (CardKind.CURSE, CardKind.LEVEL_UP):
+            v, host, push, sent = self.client_table()
+            card = next(c for c in cards if c.kind == kind)
+            host.players[0].hand.append(card)
+            push()
+            self.answer_after_update(push, self.choose(1))
+            v.play_card(next(c for c in v.viewer.hand if c.id == card.id))
+            self.assertEqual(sent[-1]["Intent"], {"A": "play", "Card": card.id, "Target": 1})
+
+    def online_combat(self, fighter):
+        from zindan.cards import create_door_deck
+        from zindan.game import Combat, MonsterInPlay
+        from zindan.models import CardKind, Phase
+        v, host, push, sent = self.client_table()
+        host.current_index = fighter
+        host.phase = Phase.COMBAT
+        host.combat = Combat(host.players[fighter])
+        host.combat.monsters = [MonsterInPlay(c) for c in create_door_deck() if c.kind == CardKind.MONSTER][:2]
+        return v, host, push, sent
+
+    def test_online_help_survives_network_update(self):
+        v, host, push, sent = self.online_combat(0)
+        push()
+        self.answer_after_update(push, self.choose(0))
+        v.ask_help()
+        self.assertEqual((sent[-1]["Intent"]["A"], sent[-1]["Intent"]["Target"]), ("help", 1))
+
+    def test_online_enhancer_hits_chosen_monster(self):
+        """Pencere açıkken ilk canavar savaştan çıkarsa kart yine seçilen canavara gider."""
+        from zindan.cards import create_door_deck
+        from zindan.models import CardKind
+        v, host, push, sent = self.online_combat(1)
+        card = next(c for c in create_door_deck() if c.kind == CardKind.ENHANCER)
+        host.players[0].hand.append(card)
+        push()
+
+        def remove_first():
+            del host.combat.monsters[0]
+            push()
+        self.answer_after_update(remove_first, self.choose(1))
+        v.play_card(next(c for c in v.viewer.hand if c.id == card.id))
+        self.assertEqual(sent[-1]["Intent"], {"A": "play", "Card": card.id, "Monster": 0})
+
+    def test_online_finish_answer_survives_network_update(self):
+        """"Bitirebilir miyim?" sorusu açıkken durum gelse de verilen cevap odayı kurana ulaşır."""
+        v, host, push, sent = self.online_combat(1)
+        host.combat.finish_pending = [host.players[0]]
+        host.combat.finish_round = 1
+        self.answer_after_update(push, lambda d: d.default.command())
+        push()
+        push()                                  # soru daha açılmadan gelen ikinci durum
+        self.frames(200)
+        self.assertEqual([m["Intent"] for m in sent if m["T"] == "intent"], [{"A": "allowFinish"}])
+
     def test_full_computer_game(self):
         from zindan import prefs
         from zindan.gui.menu import show_game
